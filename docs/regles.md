@@ -2,7 +2,7 @@
 
 Repris de 7IBO/socle au commit c05cb7c, le 26/11 (copie précédente au
 commit f0e3f9d, le 24/11), plus la règle « Claude avance seul », de
-96e1f1f (1/12).
+96e1f1f et 05ccf05 (1/12).
 
 Ce dépôt vit seul : ce fichier et le [CLAUDE.md](../CLAUDE.md) suffisent pour
 y travailler, il n'y a rien à lire ailleurs, et le CLAUDE.md gagne en cas
@@ -34,10 +34,16 @@ commits, PR, code, commentaires, README et notes de release en anglais.
    JJ/MM, Thibault peut le rouvrir ») et continue, sans carte ni question.
    Un fil ne s'arrête jamais sur un choix qu'il peut défaire : il prend le
    meilleur, se donne les moyens de le vérifier (lecture du code, des
-   tests, relecture par un agent) et livre. Seul l'irréversible attend le
-   mot de Thibault (la règle 3, le serveur, une écriture dans une base de
-   production), avec une dépense, une publication, les comptes et les
-   clés : un ticket à son label Thibault dans Linear, une phrase, une date.
+   tests, relecture par un agent) et livre. N'attendent le mot de Thibault
+   que les gestes de « Un choix ne va à Thibault » (Fils, plus bas) :
+   l'irréversible de la règle 3, le serveur, une écriture dans une base de
+   production, une dépense, une publication, les comptes et les clés, ce
+   qui parle en son nom ou engage l'entreprise, et ce qu'une autre règle
+   lui réserve (archiver, replier). Ici, une release (un merge qui change `VERSION`) est une publication :
+   elle attend son mot. Dans le doute sur un
+   geste de cette liste, il est à lui ; hors d'elle, Claude tranche. Chaque
+   geste qui lui reste : un ticket à son label Thibault dans Linear, une
+   phrase, une date.
 5. **Pas d'avocat ni de comptable** : une question juridique ou fiscale se
    vérifie avec sa source primaire, marquée [A] lue, [B] résumé, [C] connue
    non relue, et un risque résiduel en une phrase.
