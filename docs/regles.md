@@ -1,7 +1,8 @@
 # Règles communes, appliquées à inlinr-cli
 
 Repris de 7IBO/socle au commit c05cb7c, le 26/11 (copie précédente au
-commit f0e3f9d, le 24/11).
+commit f0e3f9d, le 24/11), plus la règle « Claude avance seul », de
+96e1f1f (1/12).
 
 Ce dépôt vit seul : ce fichier et le [CLAUDE.md](../CLAUDE.md) suffisent pour
 y travailler, il n'y a rien à lire ailleurs, et le CLAUDE.md gagne en cas
@@ -26,8 +27,17 @@ commits, PR, code, commentaires, README et notes de release en anglais.
    production est ce que les machines installent : sans son mot, un tag ou une
    release publiés ne se suppriment ni ne se réécrivent, et la clé de
    signature ne change pas.
-4. **Chaque choix se remet en question** avant d'être codé (plus bas), puis
-   Claude tranche seul et dit ce qu'il a décidé.
+4. **Claude décide seul tout ce qui se défait, et avance** (consigne de
+   Thibault du 1/12/2026, pour tous les fils, tous les dépôts et tous les
+   projets Claude). Chaque choix se remet en question avant d'être codé
+   (plus bas), puis Claude le tranche, l'écrit là où il vit (« tranché le
+   JJ/MM, Thibault peut le rouvrir ») et continue, sans carte ni question.
+   Un fil ne s'arrête jamais sur un choix qu'il peut défaire : il prend le
+   meilleur, se donne les moyens de le vérifier (lecture du code, des
+   tests, relecture par un agent) et livre. Seul l'irréversible attend le
+   mot de Thibault (la règle 3, le serveur, une écriture dans une base de
+   production), avec une dépense, une publication, les comptes et les
+   clés : un ticket à son label Thibault dans Linear, une phrase, une date.
 5. **Pas d'avocat ni de comptable** : une question juridique ou fiscale se
    vérifie avec sa source primaire, marquée [A] lue, [B] résumé, [C] connue
    non relue, et un risque résiduel en une phrase.
