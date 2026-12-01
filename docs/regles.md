@@ -29,21 +29,20 @@ commits, PR, code, commentaires, README et notes de release en anglais.
    signature ne change pas.
 4. **Claude décide seul tout ce qui se défait, et avance** (consigne de
    Thibault du 1/12/2026, pour tous les fils, tous les dépôts et tous les
-   projets Claude). Chaque choix se remet en question avant d'être codé
-   (plus bas), puis Claude le tranche, l'écrit là où il vit (« tranché le
-   JJ/MM, Thibault peut le rouvrir ») et continue, sans carte ni question.
-   Un fil ne s'arrête jamais sur un choix qu'il peut défaire : il prend le
-   meilleur, se donne les moyens de le vérifier (lecture du code, des
-   tests, relecture par un agent) et livre. N'attendent le mot de Thibault
-   que les gestes de « Un choix ne va à Thibault » (Fils, plus bas) :
-   l'irréversible de la règle 3, le serveur, une écriture dans une base de
-   production, une dépense, une publication, les comptes et les clés, ce
-   qui parle en son nom ou engage l'entreprise, et ce qu'une autre règle
-   lui réserve (archiver, replier). Ici, une release (un merge qui change `VERSION`) est une publication :
-   elle attend son mot. Dans le doute sur un
-   geste de cette liste, il est à lui ; hors d'elle, Claude tranche. Chaque
-   geste qui lui reste : un ticket à son label Thibault dans Linear, une
-   phrase, une date.
+   projets Claude). Chaque choix se remet en question avant d'être codé (plus
+   bas), puis Claude le tranche, l'écrit là où il vit (« tranché le JJ/MM,
+   Thibault peut le rouvrir ») et continue, sans carte ni question. Un fil ne
+   s'arrête jamais sur un choix qu'il peut défaire : il prend le meilleur, se
+   donne les moyens de le vérifier (lecture du code, des tests, relecture par
+   un agent) et livre. N'attendent le mot de Thibault que les gestes de « Un
+   choix ne va à Thibault » (Fils, plus bas) : l'irréversible de la règle 3,
+   le serveur, une écriture dans une base de production, une dépense, une
+   publication, les comptes et les clés, ce qui parle en son nom ou engage
+   l'entreprise, et ce qu'une autre règle lui réserve (archiver, replier).
+   Ici, une release (un merge qui change `VERSION`) est une publication : elle
+   attend son mot. Dans le doute sur un geste de cette liste, il est à lui ;
+   hors d'elle, Claude tranche. Chaque geste qui lui reste : un ticket à son
+   label Thibault dans Linear, une phrase, une date.
 5. **Pas d'avocat ni de comptable** : une question juridique ou fiscale se
    vérifie avec sa source primaire, marquée [A] lue, [B] résumé, [C] connue
    non relue, et un risque résiduel en une phrase.
