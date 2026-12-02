@@ -181,8 +181,9 @@ relecteur se vérifie, ce n'est pas un ordre.
   `cmd/inlinr/`.
 - Dépendances à leur dernière version stable, vérifiées une fois par mois et
   tout de suite pour une faille (`govulncheck` en CI). Pas de bot de mise à jour.
-  Écart au 24/11 : aucune passe mensuelle datée ici, et la skill `deps` du
-  socle n'est pas encore copiée ; la prochaine passe se date dans sa PR.
+  La passe se fait depuis inlinr-web, avec sa skill `deps`
+  (`.claude/skills/deps`, section « The plugins ») : ce dépôt n'en a pas de
+  copie (tranché le 02/12, Thibault peut le rouvrir).
 - Un commentaire dit **pourquoi**, en anglais, jamais ce que le code dit déjà :
   12 lignes au plus par bloc, ni id de ticket ni numéro de PR. Un commentaire
   faux se corrige dans la PR qui change le code.
