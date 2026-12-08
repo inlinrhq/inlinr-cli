@@ -98,7 +98,8 @@ commits, PR, code, commentaires, README et notes de release en anglais.
    `go test ./...`, `go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...`.
 4. Deux relectures indépendantes (plus bas), chaque remarque corrigée ou
    répondue dans le corps. Une seule suffit pour une PR de moins de 200 lignes
-   changées qui ne touche ni à la sécurité ni à ce qui quitte la machine, et pour une PR qui ne touche
+   changées qui ne touche ni à la sécurité ni à ce qui quitte la machine, et
+   pour une PR qui ne touche
    que du contenu écrit (un guide, une doc pour l'utilisateur ; ni code ni
    fichier de règles).
 5. Merge en squash quand la CI est verte, sans conflit ni remarque ouverte,
@@ -142,7 +143,8 @@ Ce sont des réglages de Thibault : une session ne les change pas elle-même.
 Les relecteurs sont les agents du kit commun (`socle:review-code`,
 `socle:review-ops`, chargés dans chaque fil par le plugin du compte depuis
 le 2/12) ; les copies de `.claude/agents/` restent jusqu'à ce
-qu'un court mémo de l'app les remplace. Ils n'ont pas écrit le changement et reçoivent le numéro de PR,
+qu'un court mémo de l'app les remplace. Ils n'ont pas écrit le changement
+et reçoivent le numéro de PR,
 le ticket et le diff, **jamais le récit de l'auteur**.
 Quand un seul suffit, c'est le premier de la ligne.
 
@@ -364,5 +366,6 @@ GitHub (la dernière release, pour `upgrade`).
   d'un projet (« Hebdomadaire · tous les modèles »). Au-delà de 60 % dans
   les trois jours et demi qui suivent sa remise à zéro, ou de 85 % à tout
   moment, seul continue ce qui tient une date (un ticket daté dans la
-  semaine, une sortie, une panne), sans sous-agent hors relecture de PR. La tâche de ménage quotidienne, la supervision, les
-  sauvegardes et les urgences ne se décalent jamais.
+  semaine, une sortie, une panne), sans sous-agent hors relecture de PR.
+  La tâche de ménage quotidienne, la supervision et
+  les urgences ne se décalent jamais.
