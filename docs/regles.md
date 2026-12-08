@@ -1,8 +1,8 @@
 # Règles communes, appliquées à inlinr-cli
 
-Repris de 7IBO/socle au commit c05cb7c, le 26/11 (copie précédente au
-commit f0e3f9d, le 24/11), plus la règle « Claude avance seul », de
-96e1f1f et 05ccf05 (1/12).
+Repris de 7IBO/socle au commit f0cc709, le 02/12 (copie précédente au
+commit c05cb7c, le 26/11, plus la règle « Claude avance seul », de
+96e1f1f et 05ccf05).
 
 Ce dépôt vit seul : ce fichier et le [CLAUDE.md](../CLAUDE.md) suffisent pour
 y travailler, il n'y a rien à lire ailleurs, et le CLAUDE.md gagne en cas
@@ -17,9 +17,10 @@ commits, PR, code, commentaires, README et notes de release en anglais.
 1. **Aucune attribution à Claude ni à Anthropic** : ni `Co-Authored-By`, ni
    `Claude-Session`, ni « Generated with », ni lien de session, ni bloc
    « Requested by », dans les commits, les PR, les commentaires GitHub, les
-   noms de branches et les fichiers. Jamais de branche `claude/…`. Le corps de
-   chaque PR se relit juste après sa création : l'outil y ajoute un pied,
-   qu'on retire avant de la rendre.
+   noms de branches et les fichiers. Jamais de branche `claude/…`.
+   Depuis une session cloud, le corps d'une PR s'écrit avec `update_diff`
+   du connecteur Linear : `gh api` y ajoute un pied à chaque écriture.
+   Il se relit avant de passer prête.
 2. **Aucun secret dans le dépôt ni en mémoire** : on écrit le nom d'une clé et
    l'endroit où elle vit, jamais sa valeur.
 3. **Rien d'irréversible sans le mot de Thibault** : suppression en masse,
@@ -65,6 +66,12 @@ commits, PR, code, commentaires, README et notes de release en anglais.
   au 24/11 : emblem.run et Koleko les lisent quand la PR passe prête).
   `.githooks/pre-push` refuse un push direct sur `main` (garde local, pas une
   protection de GitHub).
+- Le kit commun (plugin du compte, chargé dans chaque fil depuis le 2/12)
+  refuse aussi, avant que la commande parte : un crédit à une IA, une
+  branche `claude/`, un commit signé par l'assistant, un push forcé sur
+  `main` et, depuis une session cloud, un corps de PR, un commentaire ou une
+  revue écrits par `gh api`. Le hook et la CI de ce dépôt restent : le kit
+  n'atteint ni GitHub ni un poste sans le plugin.
 - Une branche par ticket : le `gitBranchName` de Linear, sans le changer (on
   renomme le ticket avant), partie du dernier `origin/main`. Jamais de push
   forcé sur `main`, jamais de réécriture d'une branche partagée.
@@ -108,8 +115,18 @@ hors le numéro de PR que le squash ajoute ; il devient le commit sur `main`.
 Corps : [.github/pull_request_template.md](../.github/pull_request_template.md).
 Verification dit ce qui a tourné, ce que ça a donné et ce que les relectures
 ont changé. Deployment dit « none », ou la release : le numéro de `VERSION` et
-l'ordre avec les autres dépôts. Le corps se corrige avec l'outil MCP
-`update_pull_request` : un PATCH par `gh api` remet le pied d'attribution.
+l'ordre avec les autres dépôts.
+
+Depuis une session cloud (pas de serveur MCP GitHub, GraphQL refusé, donc
+`gh pr` échoue), `gh api` ajoute un pied d'attribution à chaque corps de
+PR qu'il écrit, à la création comme par PATCH ; un PATCH du titre seul,
+les routes `ccr/` et le squash n'en ajoutent pas. Donc : ouvrir en
+brouillon avec `gh api -X POST repos/<dépôt>/pulls` et `-F draft=true` ;
+écrire le corps, à chaque changement, avec `update_diff` du connecteur
+Linear (l'adresse GitHub de la PR, le corps entier, qu'il remplace) ; le
+relire (`gh api repos/<dépôt>/pulls/N --jq .body`) ; passer prête avec
+`…/pulls/N/ccr/ready_for_review`. `.github/workflows/strip-credit.yml`
+retire le pied resté sur un corps, à l'ouverture ou à une modification.
 
 `main` est protégée là où un merge livre : PR obligatoire, squash seul,
 contrôle de CI requis (modèle : `.github/rulesets/main.json` de Koleko).
@@ -121,9 +138,12 @@ Ce sont des réglages de Thibault : une session ne les change pas elle-même.
 
 ## Relecture
 
-Les relecteurs sont les agents de `.claude/agents/` : ils n'ont pas écrit le
-changement et reçoivent le numéro de PR, le ticket et le diff, **jamais le
-récit de l'auteur**. Quand un seul suffit, c'est le premier de la ligne.
+Les relecteurs sont les agents du kit commun (`socle:review-code`,
+`socle:review-ops`, chargés dans chaque fil par le plugin du compte depuis
+le 2/12) ; les copies de `.claude/agents/` restent jusqu'à la PR mémo de
+THI-2531. Ils n'ont pas écrit le changement et reçoivent le numéro de PR,
+le ticket et le diff, **jamais le récit de l'auteur**.
+Quand un seul suffit, c'est le premier de la ligne.
 
 | La PR touche | Relecteurs |
 |---|---|
@@ -292,7 +312,10 @@ GitHub (la dernière release, pour `upgrade`).
 - Un ticket : titre en français à l'infinitif, 1 à 4 puces. Labels : un seul
   de type (Feature, Improvement, Bug), au besoin un de domaine (Marketing,
   Légal, Ops, SEO, UI) ; un geste de Thibault n'a pas besoin de type. Ni
-  estimation, ni priorité, ni assigné. Backlog
+  estimation, ni priorité, ni assigné (choix de Thibault du 21/11). Un
+  ticket In Progress que ni fil ni PR ne porte depuis cinq jours repasse en
+  Todo ; un geste qui attend un événement sans date va dans la Réserve.
+  Backlog
   (prévu dans le mois), Todo (prêt, ou un geste daté), In Progress, In
   Review, Done. Chercher avant de créer ; un doublon se ferme vers
   l'original. Une date dépassée se remet au jour réel ou se retire dans la
@@ -314,8 +337,10 @@ GitHub (la dernière release, pour `upgrade`).
 ## Fils
 
 - **Un fil, un but**, dit par son titre avec un verbe ; un sujet nouveau ouvre
-  un autre fil. Il se ferme quand son but est atteint, ou quand il n'attend
-  plus que Thibault depuis deux jours : ce qui reste devient un ticket.
+  un autre fil. Il se ferme dès que son but est
+  atteint, ou dès qu'il n'attend plus que Thibault : ce qui reste devient un
+  ticket (à son label pour lui, daté pour Claude). Un fil qui attend un
+  événement daté (une CI, une sortie) se pose un rappel et se ferme.
 - **Linear relie tout** : un fil qui change du code part d'un ticket, qui
   porte le lien du fil en commentaire ; le fil et la PR citent le ticket. Le
   lien d'un fil ne s'écrit que dans Linear, jamais dans une PR, un commit ni
