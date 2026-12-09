@@ -10,7 +10,7 @@ mêmes règles sont dans 7IBO/socle (`kit/floor.md`, `code/`). Ce fichier ne
 garde que ce qui est propre à inlinr-cli, et gagne là où il en dit plus ; le
 CLAUDE.md gagne sur lui. Mémo écrit le 9/12/2026, à la place de la copie des
 règles du socle (commit c05cb7c). Chat en français ; commits, PR, code,
-commentaires et README en anglais.
+commentaires, README et notes de release en anglais.
 
 ## Ce qui attend Thibault
 
