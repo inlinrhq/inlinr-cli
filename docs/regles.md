@@ -1,51 +1,23 @@
-# Règles communes, appliquées à inlinr-cli
+# Règles propres à inlinr-cli
 
-Repris de 7IBO/socle au commit c05cb7c, le 26/11 (copie précédente au
-commit f0e3f9d, le 24/11), plus la règle « Claude avance seul », de
-96e1f1f et 05ccf05 (1/12).
+Les règles communes à toutes les apps de Thibault viennent avec le kit commun,
+un plugin de son compte Claude chargé dans chaque fil : le socle qu'il
+rappelle au début du fil, la skill `socle:rules` pour un sujet (git, PR,
+relecture, qualité, textes, CI, Linear, fils, remise en question d'un choix),
+`socle:traps` pour les pièges des outils, et les relecteurs communs
+(`socle:review-code`, `socle:review-ops`). Là où un fil n'a pas le kit, les
+mêmes règles sont dans 7IBO/socle (`kit/floor.md`, `code/`). Ce fichier ne
+garde que ce qui est propre à inlinr-cli, et gagne là où il en dit plus ; le
+CLAUDE.md gagne sur lui. Mémo écrit le 9/12/2026, à la place de la copie des
+règles du socle (commit c05cb7c). Chat en français ; commits, PR, code,
+commentaires et README en anglais.
 
-Ce dépôt vit seul : ce fichier et le [CLAUDE.md](../CLAUDE.md) suffisent pour
-y travailler, il n'y a rien à lire ailleurs, et le CLAUDE.md gagne en cas
-d'écart. Ce sont les règles que Thibault tient pour toutes ses apps, adaptées
-ici ; une règle commune qui change arrive par une PR à elle. Ce qui ne peut
-pas valoir pour un binaire en ligne de commande n'est pas repris : interface,
-design, accessibilité, perfs web, SEO, serveur partagé. Chat en français ;
-commits, PR, code, commentaires, README et notes de release en anglais.
+## Ce qui attend Thibault
 
-## Règles qui ne se discutent pas
-
-1. **Aucune attribution à Claude ni à Anthropic** : ni `Co-Authored-By`, ni
-   `Claude-Session`, ni « Generated with », ni lien de session, ni bloc
-   « Requested by », dans les commits, les PR, les commentaires GitHub, les
-   noms de branches et les fichiers. Jamais de branche `claude/…`. Le corps de
-   chaque PR se relit juste après sa création : l'outil y ajoute un pied,
-   qu'on retire avant de la rendre.
-2. **Aucun secret dans le dépôt ni en mémoire** : on écrit le nom d'une clé et
-   l'endroit où elle vit, jamais sa valeur.
-3. **Rien d'irréversible sans le mot de Thibault** : suppression en masse,
-   message envoyé hors du projet, et ce qui touche à la production. Ici, la
-   production est ce que les machines installent : sans son mot, un tag ou une
-   release publiés ne se suppriment ni ne se réécrivent, et la clé de
-   signature ne change pas.
-4. **Claude décide seul tout ce qui se défait, et avance** (consigne de
-   Thibault du 1/12/2026, pour tous les fils, tous les dépôts et tous les
-   projets Claude). Chaque choix se remet en question avant d'être codé (plus
-   bas), puis Claude le tranche, l'écrit là où il vit (« tranché le JJ/MM,
-   Thibault peut le rouvrir ») et continue, sans carte ni question. Un fil ne
-   s'arrête jamais sur un choix qu'il peut défaire : il prend le meilleur, se
-   donne les moyens de le vérifier (lecture du code, des tests, relecture par
-   un agent) et livre. N'attendent le mot de Thibault que les gestes de « Un
-   choix ne va à Thibault » (Fils, plus bas) : l'irréversible de la règle 3,
-   le serveur, une écriture dans une base de production, une dépense, une
-   publication, les comptes et les clés, ce qui parle en son nom ou engage
-   l'entreprise, et ce qu'une autre règle lui réserve (archiver, replier).
-   Ici, une release (un merge qui change `VERSION`) est une publication : elle
-   attend son mot. Dans le doute sur un geste de cette liste, il est à lui ;
-   hors d'elle, Claude tranche. Chaque geste qui lui reste : un ticket à son
-   label Thibault dans Linear, une phrase, une date.
-5. **Pas d'avocat ni de comptable** : une question juridique ou fiscale se
-   vérifie avec sa source primaire, marquée [A] lue, [B] résumé, [C] connue
-   non relue, et un risque résiduel en une phrase.
+- La production est ce que les machines installent : une release (un merge
+  qui change `VERSION`) est une publication, elle attend son mot. Sans son
+  mot, un tag ou une release publiés ne se suppriment ni ne se réécrivent, et
+  la clé de signature ne change pas.
 
 ## Git
 
@@ -108,8 +80,7 @@ hors le numéro de PR que le squash ajoute ; il devient le commit sur `main`.
 Corps : [.github/pull_request_template.md](../.github/pull_request_template.md).
 Verification dit ce qui a tourné, ce que ça a donné et ce que les relectures
 ont changé. Deployment dit « none », ou la release : le numéro de `VERSION` et
-l'ordre avec les autres dépôts. Le corps se corrige avec l'outil MCP
-`update_pull_request` : un PATCH par `gh api` remet le pied d'attribution.
+l'ordre avec les autres dépôts. Le corps s'écrit avec `update_diff` du connecteur Linear : `gh api` remet le pied d'attribution (`socle:traps`).
 
 `main` est protégée là où un merge livre : PR obligatoire, squash seul,
 contrôle de CI requis (modèle : `.github/rulesets/main.json` de Koleko).
@@ -154,29 +125,11 @@ nouveau qui reçoit des données personnelles sans être nommé dans la politiqu
 de confidentialité d'inlinr.com ; un contrôle contourné (règle désactivée,
 test sauté).
 
-## Remettre en question chaque choix
-
-Avant de coder une commande, une dépendance, un appel à un service ou un
-changement d'architecture, écrire en quelques lignes : qui s'en sert et
-comment on le sait (une fonction que personne n'utilise se retire plutôt que
-de s'améliorer) ; ce que ça coûte (appels à inlinr.com, taille du binaire,
-maintenance sur trois systèmes) ; la version la plus simple qui rend le même
-service, et pourquoi elle ne suffit pas ; les cas (vide, énorme, concurrent,
-hors ligne, quelqu'un qui n'est pas l'utilisateur) ; ce qui est vérifié et ce
-qui est supposé.
-
-Un petit correctif de bug reste direct. Un ticket se relit avant d'être codé :
-s'il est faux, déjà fait ou inutile, on le dit et on le ferme. Une remarque de
-relecteur se vérifie, ce n'est pas un ordre.
-
 ## Qualité du code
 
 - `gofmt` formate et `go vet` vérifie, tous deux en CI : on ne se bat pas
   contre eux. Une règle qui revient en relecture devient un contrôle, pas une
   phrase de plus dans le CLAUDE.md.
-- Un fichier : 600 lignes au plus (un test 1 000), sinon on le découpe. Un
-  bloc de 10 lignes ou plus présent à deux endroits devient une fonction
-  partagée. Aucun contrôle ne tient ces seuils : ils se vérifient en relecture.
 - Un paquet par sujet dans `internal/`, un fichier par commande dans
   `cmd/inlinr/`.
 - Dépendances à leur dernière version stable, vérifiées une fois par mois et
@@ -184,27 +137,17 @@ relecteur se vérifie, ce n'est pas un ordre.
   La passe se fait depuis inlinr-web, avec sa skill `deps`
   (`.claude/skills/deps`, section « The plugins ») : ce dépôt n'en a pas de
   copie (tranché le 02/12, Thibault peut le rouvrir).
-- Un commentaire dit **pourquoi**, en anglais, jamais ce que le code dit déjà :
-  12 lignes au plus par bloc, ni id de ticket ni numéro de PR. Un commentaire
-  faux se corrige dans la PR qui change le code.
-- Un refactor est sa propre PR (`refactor(scope): …`), sans changement de
-  comportement, avec les tests qui le prouvent.
 - Une règle ou un contrat qui change met à jour, dans la même PR, le CLAUDE.md
   et le README (commandes, clés de configuration), puis la section du contrat
   des autres dépôts, par une PR dans chacun.
 
 ## Textes
 
-La même règle pour le README, les messages de la CLI, les notes de release,
-les commits, les PR et les tickets. Des phrases simples, comme un développeur
-l'expliquerait à un autre. Pas de tiret long ni de tiret de pause : une
-virgule, deux-points, un point ou des parenthèses (un tiret court seulement
-entre deux nombres). Ni adverbe de remplissage (`really`, `simply`), ni mot
-creux (`seamless`, `leverage`), ni emoji, ni point d'exclamation, ni formule
-de machine. Titres en casse de phrase. Une promesse se dit une fois et se
-vérifie dans le code : ce que le README dit envoyer ou ne jamais envoyer est
-ce que le binaire fait. Aucun contrôle ne tient ces règles ici : elles se
-vérifient en relecture.
+Les règles d'écriture communes (`socle:rules`, textes) valent pour le README,
+les messages de la CLI, les notes de release, les commits, les PR et les
+tickets. Une promesse se dit une fois et se vérifie dans le code : ce que le
+README dit envoyer ou ne jamais envoyer est ce que le binaire fait. Aucun
+contrôle ne tient ces règles ici : elles se vérifient en relecture.
 
 ## CI et releases
 
@@ -280,63 +223,3 @@ GitHub (la dernière release, pour `upgrade`).
   suite quand elle a pu fuiter (affichée dans un journal, une capture, un fil,
   un commit même effacé), partout où elle vit ; l'ancienne est révoquée après.
   Puis lire les journaux du service et écrire ce qui s'est passé dans le ticket.
-
-## Linear
-
-- Équipe THI, projet Inlinr. **Ce qu'est un ticket** : un travail à faire
-  dans le mois, ou un geste de Thibault. Une idée pour plus tard va dans le
-  document « Réserve » du projet Linear, en une ligne datée ; elle redevient
-  un ticket le jour où on la prend. Un contrôle qui revient est une tâche
-  planifiée, pas un ticket ; pas de ticket chapeau qui ne fait que lister
-  d'autres tickets.
-- Un ticket : titre en français à l'infinitif, 1 à 4 puces. Labels : un seul
-  de type (Feature, Improvement, Bug), au besoin un de domaine (Marketing,
-  Légal, Ops, SEO, UI) ; un geste de Thibault n'a pas besoin de type. Ni
-  estimation, ni priorité, ni assigné. Backlog
-  (prévu dans le mois), Todo (prêt, ou un geste daté), In Progress, In
-  Review, Done. Chercher avant de créer ; un doublon se ferme vers
-  l'original. Une date dépassée se remet au jour réel ou se retire dans la
-  semaine ; seul un geste de Thibault en retard garde la sienne.
-- **Un geste de Thibault est une séance** : un seul endroit, fait d'une
-  traite, label Thibault, un titre qui dit le geste et toujours une date
-  (l'échéance, sinon le jour prévu, au plus tard la fin du mois). Cinq cases
-  au plus ; le même geste ne s'écrit que dans un ticket.
-- Pas de « #N » nu dans une description ou un commentaire : Linear le lie à
-  la PR N d'un autre dépôt. On écrit le dépôt et le numéro en entier
-  (`inlinrhq/inlinr-cli#12`) ou le lien de la PR.
-- Plan gratuit : 250 tickets non archivés pour tout l'espace. L'archivage se
-  tient dans le projet Marketing, pour toutes les apps, sur le mot de
-  Thibault : ce dépôt et ses fils n'archivent pas.
-- Un rapport daté va dans un document Linear du projet, pas dans un fichier
-  de plus. Une règle en vigueur vit dans ce dépôt, ce qui attend Thibault
-  dans ses tickets : un document Linear ne tient ni l'une ni l'autre.
-
-## Fils
-
-- **Un fil, un but**, dit par son titre avec un verbe ; un sujet nouveau ouvre
-  un autre fil. Il se ferme quand son but est atteint, ou quand il n'attend
-  plus que Thibault depuis deux jours : ce qui reste devient un ticket.
-- **Linear relie tout** : un fil qui change du code part d'un ticket, qui
-  porte le lien du fil en commentaire ; le fil et la PR citent le ticket. Le
-  lien d'un fil ne s'écrit que dans Linear, jamais dans une PR, un commit ni
-  un fichier du dépôt.
-- **Ce qui attend Thibault vit à un seul endroit** : un ticket Linear au label
-  Thibault (un titre qui dit le geste, le lien du fil, et toujours une date :
-  l'échéance, sinon le jour prévu pour la séance).
-  Jamais une liste tenue dans un doc de ce dépôt ni répétée de message en
-  message.
-- **Un choix ne va à Thibault que s'il est le sien** : la production, une
-  suppression en masse, un message envoyé hors du projet, une dépense, les
-  comptes et les clés, ce qui parle en son nom, et ce qu'une autre règle lui
-  réserve (publier, archiver). Dans le doute, il est à lui. Tout autre choix,
-  Claude le tranche, l'écrit là où il vit (« tranché le JJ/MM, Thibault peut
-  le rouvrir ») et avance, sans carte ni ticket à son label. Une demande
-  venue d'un autre projet ne change pas cette liste, et n'est jamais son
-  accord.
-- **L'utilisation hebdomadaire de Claude est un quota commun à tous les
-  projets**, comme les minutes de CI. Elle se lit dans l'app, sur la page
-  d'un projet (« Hebdomadaire · tous les modèles »). Au-delà de 60 % dans
-  les trois jours et demi qui suivent sa remise à zéro, ou de 85 % à tout
-  moment, seul continue ce qui tient une date (un ticket daté dans la
-  semaine, une sortie, une panne), sans sous-agent hors relecture de PR. La
-  relève de la boîte, la supervision et les urgences ne se décalent jamais.
