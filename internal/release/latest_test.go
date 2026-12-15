@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -69,5 +70,34 @@ func TestLatestTagRateLimitIsBusy(t *testing.T) {
 	url = serve(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	if _, err := LatestTag(context.Background(), nil, url, "t"); err == nil || errors.Is(err, ErrBusy) {
 		t.Errorf("HTTP 200: got %v, want an error that is not ErrBusy", err)
+	}
+}
+
+func TestLatestTagRedirectElsewhereIsBusyAndNamesOnlyTheHost(t *testing.T) {
+	url := serve(t, redirectTo("http://portal.example/login?user=jdoe"))
+	_, err := LatestTag(context.Background(), nil, url, "t")
+	if !errors.Is(err, ErrBusy) {
+		t.Fatalf("got %v, want ErrBusy", err)
+	}
+	if strings.Contains(err.Error(), "jdoe") {
+		t.Fatalf("the query reached the error: %v", err)
+	}
+}
+
+func TestOlder(t *testing.T) {
+	cases := []struct {
+		tag, current string
+		want         bool
+	}{
+		{"v0.7.0", "0.8.0", true},
+		{"v0.8.0", "v0.8.0", false},
+		{"v0.8.1", "0.8.0", false},
+		{"v0.10.0", "0.9.0", false},
+		{"v0.0.1", "dev", false},
+	}
+	for _, c := range cases {
+		if got := Older(c.tag, c.current); got != c.want {
+			t.Errorf("Older(%q, %q) = %v", c.tag, c.current, got)
+		}
 	}
 }

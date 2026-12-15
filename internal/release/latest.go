@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -18,8 +19,8 @@ import (
 const LatestURL = "https://github.com/inlinrhq/inlinr-cli/releases/latest"
 
 // ErrBusy means GitHub refused or failed the request for a reason of its
-// own (a rate limit, an outage): nothing is wrong with the CLI, the next
-// run will try again.
+// own (a rate limit, an outage), or something on the network answered in
+// its place: nothing is wrong with the CLI, the next run will try again.
 var ErrBusy = errors.New("GitHub is busy")
 
 // tagPattern is the only shape a release tag takes (release.yml tags
@@ -69,6 +70,11 @@ func LatestTag(ctx context.Context, client *http.Client, latestURL, userAgent st
 	if err != nil {
 		return "", fmt.Errorf("redirect from %s: %w", latestURL, err)
 	}
+	if want, err := url.Parse(latestURL); err == nil && location.Host != want.Host {
+		// A captive portal or a proxy answered, not GitHub: the network's
+		// doing. Its URL can carry who the user is, so only the host is named.
+		return "", fmt.Errorf("%w: redirected to %s", ErrBusy, location.Host)
+	}
 	return tagFromLocation(location)
 }
 
@@ -78,11 +84,44 @@ func tagFromLocation(location *url.URL) (string, error) {
 	path := strings.TrimSuffix(location.Path, "/")
 	i := strings.LastIndex(path, "/releases/tag/")
 	if i < 0 {
-		return "", fmt.Errorf("no release tag in %s", location)
+		return "", fmt.Errorf("no release tag in %s%s", location.Host, path)
 	}
 	tag, err := url.PathUnescape(path[i+len("/releases/tag/"):])
 	if err != nil || !tagPattern.MatchString(tag) {
-		return "", fmt.Errorf("unexpected release tag in %s", location)
+		return "", fmt.Errorf("unexpected release tag in %s%s", location.Host, path)
 	}
 	return tag, nil
+}
+
+// Older says whether tag ("v0.7.0") is an earlier version than current
+// ("v0.8.0" or "0.8.0"). A current version that does not parse (a "dev"
+// build) is never newer.
+func Older(tag, current string) bool {
+	a, okA := parseVersion(tag)
+	b, okB := parseVersion(current)
+	if !okA || !okB {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] < b[i]
+		}
+	}
+	return false
+}
+
+func parseVersion(v string) ([3]int, bool) {
+	var out [3]int
+	v = strings.TrimPrefix(v, "v")
+	if !tagPattern.MatchString("v" + v) {
+		return out, false
+	}
+	for i, part := range strings.SplitN(v, ".", 3) {
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			return out, false
+		}
+		out[i] = n
+	}
+	return out, true
 }

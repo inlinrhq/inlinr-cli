@@ -55,6 +55,12 @@ func runUpgrade(args []string) error {
 		fmt.Println("already up to date")
 		return nil
 	}
+	// Never go back a version unless asked: a forged answer could otherwise
+	// install an older release, genuinely signed but with its old bugs.
+	if !*force && release.Older(latest, Version) {
+		fmt.Println("already newer than the latest release")
+		return nil
+	}
 
 	binName := platformBinaryName()
 	binURL := fmt.Sprintf("%s/%s/%s", githubReleaseDownload, latest, binName)
