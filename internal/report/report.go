@@ -10,8 +10,9 @@
 // config.toml turns it off.
 //
 // What is not sent: what the user can fix or the server already sees.
-// No network, a server answering 5xx, a token revoked, a beat refused (the
-// server notes refusals itself), a bad flag.
+// No network, a server answering 5xx, GitHub refusing `upgrade` (a rate
+// limit), a token revoked, a beat refused (the server notes refusals
+// itself), a bad flag.
 package report
 
 import (
