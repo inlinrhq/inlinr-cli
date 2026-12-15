@@ -155,6 +155,9 @@ inlinr.com. Code in `internal/report/`.
   and some antivirus engines heuristically flag unsigned Go binaries. Fixing it
   needs a paid Authenticode certificate, not a workflow change — see the
   Downloads section of README.md.
+- `inlinr upgrade` never installs a release older than the running one
+  without `--force`: deleting a broken release does not roll machines back.
+  The way back is a new, higher version.
 - The VS Code extension auto-downloads from GitHub Releases and verifies the
   signature, then SHA256SUMS.txt. The Claude Code plugin does not use the binary.
 

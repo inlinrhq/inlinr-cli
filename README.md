@@ -156,6 +156,7 @@ inlinr heartbeat \
 # --project-git-remote (only the name leaves the machine, never the path)
 inlinr doctor                       # diagnose config + connectivity
 inlinr upgrade                      # update this binary (signature + SHA256 verified)
+inlinr upgrade --force              # reinstall, or go back to an older latest release
 inlinr pause [--for 2h]             # stop tracking on this machine, every plugin, until resumed
 inlinr resume                       # start tracking again
 inlinr signout                      # revoke this machine's token (every plugin on it)

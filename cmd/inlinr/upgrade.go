@@ -28,7 +28,7 @@ const githubReleaseDownload = "https://github.com/inlinrhq/inlinr-cli/releases/d
 func runUpgrade(args []string) error {
 	fs := flag.NewFlagSet("upgrade", flag.ExitOnError)
 	check := fs.Bool("check", false, "print the latest version without installing")
-	force := fs.Bool("force", false, "reinstall even if already on the latest version")
+	force := fs.Bool("force", false, "reinstall even if up to date, or go back to an older latest release")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -43,7 +43,7 @@ func runUpgrade(args []string) error {
 	fmt.Printf("current: %s  latest: %s\n", Version, latest)
 
 	if *check {
-		if latest == "v"+Version || latest == Version {
+		if latest == "v"+Version || latest == Version || release.Older(latest, Version) {
 			fmt.Println("up to date")
 		} else {
 			fmt.Println("update available — run 'inlinr upgrade' to install")
