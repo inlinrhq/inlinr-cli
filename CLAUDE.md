@@ -127,7 +127,8 @@ initialize, ping, tools/list and tools/call, and nothing else. Code in
 there is sent to `POST /api/v1/plugin-errors` and shows in Admin → Errors on
 inlinr.com. Code in `internal/report/`.
 
-- Not sent: no network, a 5xx, a dead token, a refused batch (the server notes
+- Not sent: no network, a 5xx, GitHub refusing `upgrade` (403, 429: its
+  rate limit), a dead token, a refused batch (the server notes
   refusals itself), anything wrapped in `report.Quiet` (the user's to fix), a
   bad flag. A panic is sent with its stack, then crashes as before.
 - The same error at most once a day per machine (`~/.inlinr/error-reports.json`).

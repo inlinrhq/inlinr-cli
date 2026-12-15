@@ -252,7 +252,8 @@ When a command a plugin started fails on its own (a queue it cannot open, an
 upgrade whose checksum does not match, a crash), the CLI tells inlinr, at most
 once a day for the same error: the command, the message with your home folder
 replaced by `~`, the CLI version, operating system and editor. No token, no
-file content. Network failures and server errors are never sent.
+file content. Network failures, server errors and GitHub's rate limit are
+never sent.
 
 ## License
 
