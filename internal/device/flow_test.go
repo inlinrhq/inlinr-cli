@@ -75,3 +75,30 @@ func TestPollUntilEndsExpiredWhenNobodyApproves(t *testing.T) {
 		t.Fatalf("got %v, want ErrExpired", err)
 	}
 }
+
+func TestPollUntilWaitsThroughAPassingFailure(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(502)
+			_, _ = w.Write([]byte("<html>bad gateway</html>"))
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"in_d_x"}`))
+	}))
+	defer srv.Close()
+	tr, err := PollUntil(context.Background(), srv.URL, "dc", 0, 60)
+	if err != nil || tr.AccessToken != "in_d_x" || calls != 2 {
+		t.Fatalf("got %v %v after %d calls, want the token after 2", tr, err, calls)
+	}
+}
+
+func TestPollKeepsTheStatusOfAForeignPage(t *testing.T) {
+	srv := answer(403, "<html>forbidden</html>")
+	defer srv.Close()
+	_, err := Poll(context.Background(), srv.URL, "dc")
+	if err == nil || err.Error() != "device token: HTTP 403" {
+		t.Fatalf("got %v, want the status", err)
+	}
+}

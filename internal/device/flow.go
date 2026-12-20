@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"time"
 
@@ -47,6 +48,10 @@ type TokenResponse struct {
 
 var ErrPending = errors.New("authorization_pending")
 
+// client bounds each call: a server that hangs used to keep activate
+// waiting forever, past the code's own expiry.
+var client = &http.Client{Timeout: 30 * time.Second}
+
 // ErrExpired: the code ran out, or the server no longer knows it, before
 // anyone approved it. The person walked away from the browser; nothing
 // failed.
@@ -61,7 +66,7 @@ func Init(ctx context.Context, baseURL string, req InitRequest) (*InitResponse, 
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(httpReq)
+	resp, err := client.Do(httpReq)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +90,7 @@ func Poll(ctx context.Context, baseURL, deviceCode string) (*TokenResponse, erro
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +101,9 @@ func Poll(ctx context.Context, baseURL, deviceCode string) (*TokenResponse, erro
 		TokenResponse
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-		if passing(resp.StatusCode) {
+		// A page that is not ours (a proxy's 502, a firewall's 403): its
+		// status says more than the JSON error would.
+		if resp.StatusCode != http.StatusOK {
 			return nil, statusError("device token", resp.StatusCode, "")
 		}
 		return nil, err
@@ -108,8 +115,8 @@ func Poll(ctx context.Context, baseURL, deviceCode string) (*TokenResponse, erro
 	case "authorization_pending":
 		return nil, ErrPending
 	case "expired_token", "invalid_grant":
-		// invalid_grant: the code is gone, deleted by the server's daily
-		// cleanup once expired.
+		// invalid_grant: the code is gone, deleted once expired, by the
+		// server's daily cleanup or by a late attempt to approve it.
 		return nil, ErrExpired
 	}
 	return nil, statusError("device token", resp.StatusCode, parsed.Error)
@@ -123,7 +130,10 @@ func PollUntil(ctx context.Context, baseURL, deviceCode string, interval, expire
 		if err == nil {
 			return tr, nil
 		}
-		if !errors.Is(err, ErrPending) {
+		// A deploy, a rate limit or a network blip while the person is in
+		// the browser: the next poll will tell. Giving up there lost an
+		// approval made a second later, and reported nothing.
+		if !errors.Is(err, ErrPending) && !retryable(err) {
 			return nil, err
 		}
 		select {
@@ -133,6 +143,15 @@ func PollUntil(ctx context.Context, baseURL, deviceCode string, interval, expire
 		}
 	}
 	return nil, ErrExpired
+}
+
+// retryable: an error the next poll may not see.
+func retryable(err error) bool {
+	if errors.Is(err, api.ErrTransient) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr)
 }
 
 // passing: a rate limit or the server's own trouble, gone by the next try.

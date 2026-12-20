@@ -185,9 +185,9 @@ La CLI n'appelle que inlinr.com (ingest, flux d'appareil, `/api/v1/*`) et
 GitHub (la dernière release, pour `upgrade`).
 
 - **Un délai à chaque appel**, par le client HTTP ou un `context.WithTimeout` :
-  30 s pour tout `heartbeat`, 2 s pour un signalement d'erreur. Écart au
-  24/11 : le flux d'appareil (`internal/device/flow.go`) appelle sans délai
-  propre.
+  30 s pour tout `heartbeat` et pour chaque appel du flux d'appareil
+  (`internal/device/flow.go`, depuis le 20/12), 2 s pour un signalement
+  d'erreur.
 - **On ne relance que ce qui peut passer**, jamais dans la même exécution : un
   lot que le serveur n'a pas pris (réseau, 5xx) reste dans la file SQLite et
   repart au lancement suivant. Un 400 est jeté, un 401 arrête l'envoi et
