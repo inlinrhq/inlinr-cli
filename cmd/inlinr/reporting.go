@@ -8,9 +8,13 @@ import (
 )
 
 // reportedCommands are the ones that run unattended, spawned by a plugin:
-// a failure there reaches no one unless it is reported. `activate`,
-// `doctor` and `signout` run in front of the user, who sees the error.
+// a failure there reaches no one unless it is reported. `activate` too:
+// the VS Code extension runs it behind a Sign in button and shows only
+// "activation failed", so a broken sign-in reached no one and the person
+// gave up. `doctor` and `signout` run in front of the user, who sees the
+// error.
 var reportedCommands = map[string]bool{
+	"activate":  true,
 	"heartbeat": true,
 	"sync-deps": true,
 	"upgrade":   true,

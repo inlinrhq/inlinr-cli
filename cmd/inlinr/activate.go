@@ -13,6 +13,7 @@ import (
 	"github.com/inlinrhq/inlinr-cli/internal/api"
 	"github.com/inlinrhq/inlinr-cli/internal/config"
 	"github.com/inlinrhq/inlinr-cli/internal/device"
+	"github.com/inlinrhq/inlinr-cli/internal/report"
 )
 
 func runActivate(args []string) error {
@@ -36,6 +37,10 @@ func runActivate(args []string) error {
 	if err != nil {
 		return err
 	}
+	// A failed sign-in is reported (see reportedCommands): the editor that
+	// spawned it names where it happened.
+	rep = newReporter(cfg)
+	rep.Editor = *editor
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -79,6 +84,10 @@ func runActivate(args []string) error {
 	}
 
 	tr, err := device.PollUntil(ctx, config.APIURL, init.DeviceCode, init.Interval, init.ExpiresIn)
+	if errors.Is(err, device.ErrExpired) {
+		// Nobody approved it in time: the person's to retry, not a failure.
+		return report.Quiet("the code expired before it was approved: run 'inlinr activate' again")
+	}
 	if err != nil {
 		return fmt.Errorf("poll for token: %w", err)
 	}

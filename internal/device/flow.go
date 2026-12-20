@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/inlinrhq/inlinr-cli/internal/api"
 )
 
 type InitRequest struct {
@@ -45,6 +47,11 @@ type TokenResponse struct {
 
 var ErrPending = errors.New("authorization_pending")
 
+// ErrExpired: the code ran out, or the server no longer knows it, before
+// anyone approved it. The person walked away from the browser; nothing
+// failed.
+var ErrExpired = errors.New("device code expired before it was approved")
+
 // Init calls POST /api/auth/device and returns the codes needed to display to
 // the user + poll on.
 func Init(ctx context.Context, baseURL string, req InitRequest) (*InitResponse, error) {
@@ -60,7 +67,7 @@ func Init(ctx context.Context, baseURL string, req InitRequest) (*InitResponse, 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("device init: HTTP %d", resp.StatusCode)
+		return nil, statusError("device init", resp.StatusCode, "")
 	}
 	var out InitResponse
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
@@ -89,15 +96,23 @@ func Poll(ctx context.Context, baseURL, deviceCode string) (*TokenResponse, erro
 		TokenResponse
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		if passing(resp.StatusCode) {
+			return nil, statusError("device token", resp.StatusCode, "")
+		}
 		return nil, err
 	}
 	if resp.StatusCode == http.StatusOK && parsed.AccessToken != "" {
 		return &parsed.TokenResponse, nil
 	}
-	if parsed.Error == "authorization_pending" {
+	switch parsed.Error {
+	case "authorization_pending":
 		return nil, ErrPending
+	case "expired_token", "invalid_grant":
+		// invalid_grant: the code is gone, deleted by the server's daily
+		// cleanup once expired.
+		return nil, ErrExpired
 	}
-	return nil, fmt.Errorf("device token: HTTP %d %s", resp.StatusCode, parsed.Error)
+	return nil, statusError("device token", resp.StatusCode, parsed.Error)
 }
 
 // PollUntil loops Poll until the user approves, expires, or ctx is cancelled.
@@ -117,5 +132,23 @@ func PollUntil(ctx context.Context, baseURL, deviceCode string, interval, expire
 		case <-time.After(time.Duration(interval) * time.Second):
 		}
 	}
-	return nil, errors.New("device code expired")
+	return nil, ErrExpired
+}
+
+// passing: a rate limit or the server's own trouble, gone by the next try.
+func passing(code int) bool {
+	return code == http.StatusTooManyRequests || code >= 500
+}
+
+// statusError wraps api.ErrTransient for a passing answer, which
+// internal/report never sends: the server sees its own 5xx.
+func statusError(what string, code int, detail string) error {
+	msg := fmt.Sprintf("%s: HTTP %d", what, code)
+	if detail != "" {
+		msg += " " + detail
+	}
+	if passing(code) {
+		return fmt.Errorf("%s: %w", msg, api.ErrTransient)
+	}
+	return errors.New(msg)
 }
