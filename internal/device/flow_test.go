@@ -26,7 +26,6 @@ func TestPollMapsTheServerAnswers(t *testing.T) {
 	}{
 		{"pending", 400, `{"error":"authorization_pending"}`, ErrPending},
 		{"expired", 400, `{"error":"expired_token"}`, ErrExpired},
-		{"gone after the daily cleanup", 400, `{"error":"invalid_grant"}`, ErrExpired},
 		{"server trouble with a JSON body", 503, `{"error":"unavailable"}`, api.ErrTransient},
 		{"server trouble with an HTML page", 502, `<html>bad gateway</html>`, api.ErrTransient},
 		{"rate limited", 429, `{"error":"rate_limited"}`, api.ErrTransient},
@@ -43,12 +42,15 @@ func TestPollMapsTheServerAnswers(t *testing.T) {
 	}
 }
 
-func TestPollKeepsAnUnknownRefusalAsAFailure(t *testing.T) {
-	srv := answer(400, `{"error":"invalid_request"}`)
-	defer srv.Close()
-	_, err := Poll(context.Background(), srv.URL, "dc")
-	if err == nil || errors.Is(err, ErrExpired) || errors.Is(err, api.ErrTransient) {
-		t.Fatalf("got %v, want a plain failure", err)
+func TestPollKeepsOtherRefusalsAsFailures(t *testing.T) {
+	// invalid_grant: a used or unknown code, never an expiry.
+	for _, body := range []string{`{"error":"invalid_request"}`, `{"error":"invalid_grant"}`} {
+		srv := answer(400, body)
+		_, err := Poll(context.Background(), srv.URL, "dc")
+		srv.Close()
+		if err == nil || errors.Is(err, ErrExpired) || errors.Is(err, api.ErrTransient) {
+			t.Fatalf("%s: got %v, want a plain failure", body, err)
+		}
 	}
 }
 

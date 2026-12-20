@@ -114,10 +114,13 @@ func Poll(ctx context.Context, baseURL, deviceCode string) (*TokenResponse, erro
 	switch parsed.Error {
 	case "authorization_pending":
 		return nil, ErrPending
-	case "expired_token", "invalid_grant":
-		// invalid_grant: the code is gone, deleted once expired, by the
-		// server's daily cleanup or by a late attempt to approve it.
+	case "expired_token":
 		return nil, ErrExpired
+	case "invalid_grant":
+		// No such code. Before the deadline that is never "nobody approved":
+		// the code was already used (an approval whose answer was lost to a
+		// 502, the poll then waiting through it) or a bug. Worth reporting.
+		return nil, errors.New("device token: the code was already used or is unknown")
 	}
 	return nil, statusError("device token", resp.StatusCode, parsed.Error)
 }
