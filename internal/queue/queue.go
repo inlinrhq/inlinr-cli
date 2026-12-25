@@ -53,66 +53,79 @@ func Open(path string) (*Queue, error) {
 	return &Queue{db: db}, nil
 }
 
+// categoryRow marks the rows of last_emits that hold no file: one per
+// category (in branch) and editor. The table's columns cannot change on
+// machines that already have it.
+const categoryRow = "\n"
+
 // ShouldEmit returns true if a heartbeat at `time` should be enqueued. Saves
 // (isWrite) always pass. Otherwise we suppress if the previous emit for the
-// same (entity, branch, editor) was within rateLimitSec, unless it was of
-// another category: the time after a beat is of its category, so a build of a
-// few seconds would else be stored as two minutes of building.
+// same (entity, branch, editor) was within rateLimitSec, unless the editor's
+// last emit, of any file, was of another category: the time after a beat is
+// of its category, so a build of a few seconds would else be stored as two
+// minutes of building.
 // rateLimitSec <= 0 disables the check.
 func (q *Queue) ShouldEmit(ctx context.Context, h heartbeat.Heartbeat, rateLimitSec int) (bool, error) {
 	if h.IsWrite || rateLimitSec <= 0 {
 		return true, nil
 	}
-	branch := strOrEmpty(h.Branch)
 	editor := strOrEmpty(h.Editor)
 
-	var lastKey string
 	var last float64
-	base := throttleBase(h)
 	err := q.db.QueryRowContext(ctx,
-		`SELECT entity, time FROM last_emits
-		 WHERE (entity = ? OR (entity > ? AND entity < ?)) AND branch = ? AND editor = ?
+		`SELECT time FROM last_emits WHERE entity = ? AND branch = ? AND editor = ?`,
+		throttleEntity(h), strOrEmpty(h.Branch), editor,
+	).Scan(&last)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if h.Time-last >= float64(rateLimitSec) {
+		return true, nil
+	}
+
+	category := "coding"
+	err = q.db.QueryRowContext(ctx,
+		`SELECT branch FROM last_emits WHERE entity = ? AND editor = ?
 		 ORDER BY time DESC LIMIT 1`,
-		base, base+"\n", base+"\v", branch, editor,
-	).Scan(&lastKey, &last)
+		categoryRow, editor,
+	).Scan(&category)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
-	if err == nil && lastKey == throttleKey(h) && h.Time-last < float64(rateLimitSec) {
-		return false, nil
-	}
-	return true, nil
+	return category != categoryOf(h), nil
 }
 
 // MarkEmitted records the time of the accepted beat so ShouldEmit can
 // throttle subsequent calls. Caller should invoke this only after enqueueing.
 func (q *Queue) MarkEmitted(ctx context.Context, h heartbeat.Heartbeat) error {
+	editor := strOrEmpty(h.Editor)
 	_, err := q.db.ExecContext(ctx,
-		`INSERT INTO last_emits (entity, branch, editor, time) VALUES (?, ?, ?, ?)
+		`INSERT INTO last_emits (entity, branch, editor, time) VALUES (?, ?, ?, ?), (?, ?, ?, ?)
 		 ON CONFLICT(entity, branch, editor) DO UPDATE SET time = excluded.time`,
-		throttleKey(h), strOrEmpty(h.Branch), strOrEmpty(h.Editor), h.Time,
+		throttleEntity(h), strOrEmpty(h.Branch), editor, h.Time,
+		categoryRow, categoryOf(h), editor, h.Time,
 	)
 	return err
 }
 
-// throttleBase is what a beat is throttled by, its category aside. With no
-// file open the entity is only the editor's name, the same in every project,
-// so the project goes with it.
-func throttleBase(h heartbeat.Heartbeat) string {
+func categoryOf(h heartbeat.Heartbeat) string {
+	if c := strOrEmpty(h.Category); c != "" {
+		return c
+	}
+	return "coding"
+}
+
+// throttleEntity is the entity a beat is throttled under. With no file open
+// it is only the editor's name, the same in every project, so the project
+// goes with it.
+func throttleEntity(h heartbeat.Heartbeat) string {
 	if h.Type == "app" {
 		return h.Entity + "\t" + h.ProjectGitRemote + h.Project
 	}
 	return h.Entity
-}
-
-// throttleKey adds the category, kept in the entity column: the table's key
-// cannot gain a column on machines that already have it. Plain coding adds
-// nothing, as before categories counted.
-func throttleKey(h heartbeat.Heartbeat) string {
-	if c := strOrEmpty(h.Category); c != "" && c != "coding" {
-		return throttleBase(h) + "\n" + c
-	}
-	return throttleBase(h)
 }
 
 func strOrEmpty(p *string) string {

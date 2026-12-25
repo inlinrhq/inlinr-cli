@@ -99,8 +99,8 @@ func TestShouldEmitLetsACategoryChangeThrough(t *testing.T) {
 	defer q.Close()
 	ctx := context.Background()
 
-	send := func(category string, at float64) bool {
-		h := heartbeat.Heartbeat{Entity: "a.ts", Category: strp(category), Time: at}
+	send := func(entity, category string, at float64) bool {
+		h := heartbeat.Heartbeat{Entity: entity, Category: strp(category), Time: at}
 		ok, err := q.ShouldEmit(ctx, h, 120)
 		if err != nil {
 			t.Fatal(err)
@@ -112,17 +112,23 @@ func TestShouldEmitLetsACategoryChangeThrough(t *testing.T) {
 		}
 		return ok
 	}
-	if !send("coding", 1000) || !send("building", 1001) {
-		t.Error("a build right after an edit should be sent")
-	}
-	if send("building", 1002) {
-		t.Error("the same category should still be throttled")
-	}
-	if !send("coding", 1004) {
-		t.Error("the return to coding should be sent")
-	}
-	if send("coding", 1100) {
-		t.Error("the same category should still be throttled")
+	for _, step := range []struct {
+		entity, category string
+		at               float64
+		want             bool
+	}{
+		{"a.ts", "coding", 1000, true},
+		{"b.ts", "coding", 1001, true},
+		{"b.ts", "building", 1002, true},
+		{"b.ts", "building", 1003, false},
+		// Back to coding, in the file the build did not run from.
+		{"a.ts", "coding", 1005, true},
+		{"a.ts", "coding", 1006, false},
+		{"b.ts", "coding", 1007, false},
+	} {
+		if got := send(step.entity, step.category, step.at); got != step.want {
+			t.Errorf("%+v: got %v", step, got)
+		}
 	}
 }
 
