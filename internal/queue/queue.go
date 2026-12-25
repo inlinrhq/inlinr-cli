@@ -53,10 +53,11 @@ func Open(path string) (*Queue, error) {
 	return &Queue{db: db}, nil
 }
 
-// ShouldEmit returns true if a heartbeat for (entity, branch, editor), and
-// its category when that is not plain coding (throttleEntity), at
-// `time` should be enqueued. Saves (isWrite) always pass. Otherwise we
-// suppress if the previous emit for the same key was within rateLimitSec.
+// ShouldEmit returns true if a heartbeat at `time` should be enqueued. Saves
+// (isWrite) always pass. Otherwise we suppress if the previous emit for the
+// same (entity, branch, editor) was within rateLimitSec, unless it was of
+// another category: the time after a beat is of its category, so a build of a
+// few seconds would else be stored as two minutes of building.
 // rateLimitSec <= 0 disables the check.
 func (q *Queue) ShouldEmit(ctx context.Context, h heartbeat.Heartbeat, rateLimitSec int) (bool, error) {
 	if h.IsWrite || rateLimitSec <= 0 {
@@ -65,15 +66,19 @@ func (q *Queue) ShouldEmit(ctx context.Context, h heartbeat.Heartbeat, rateLimit
 	branch := strOrEmpty(h.Branch)
 	editor := strOrEmpty(h.Editor)
 
+	var lastKey string
 	var last float64
+	base := throttleBase(h)
 	err := q.db.QueryRowContext(ctx,
-		`SELECT time FROM last_emits WHERE entity = ? AND branch = ? AND editor = ?`,
-		throttleEntity(h), branch, editor,
-	).Scan(&last)
+		`SELECT entity, time FROM last_emits
+		 WHERE (entity = ? OR (entity > ? AND entity < ?)) AND branch = ? AND editor = ?
+		 ORDER BY time DESC LIMIT 1`,
+		base, base+"\n", base+"\v", branch, editor,
+	).Scan(&lastKey, &last)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
-	if err == nil && h.Time-last < float64(rateLimitSec) {
+	if err == nil && lastKey == throttleKey(h) && h.Time-last < float64(rateLimitSec) {
 		return false, nil
 	}
 	return true, nil
@@ -85,20 +90,29 @@ func (q *Queue) MarkEmitted(ctx context.Context, h heartbeat.Heartbeat) error {
 	_, err := q.db.ExecContext(ctx,
 		`INSERT INTO last_emits (entity, branch, editor, time) VALUES (?, ?, ?, ?)
 		 ON CONFLICT(entity, branch, editor) DO UPDATE SET time = excluded.time`,
-		throttleEntity(h), strOrEmpty(h.Branch), strOrEmpty(h.Editor), h.Time,
+		throttleKey(h), strOrEmpty(h.Branch), strOrEmpty(h.Editor), h.Time,
 	)
 	return err
 }
 
-// throttleEntity is the entity a beat is throttled under. A debug session or
-// a build started right after an edit of the same file has a window of its
-// own, or it would never be sent. Kept in the entity column: the table's key
-// cannot gain a column on machines that already have it.
-func throttleEntity(h heartbeat.Heartbeat) string {
-	if c := strOrEmpty(h.Category); c != "" && c != "coding" {
-		return h.Entity + "\n" + c
+// throttleBase is what a beat is throttled by, its category aside. With no
+// file open the entity is only the editor's name, the same in every project,
+// so the project goes with it.
+func throttleBase(h heartbeat.Heartbeat) string {
+	if h.Type == "app" {
+		return h.Entity + "\t" + h.ProjectGitRemote + h.Project
 	}
 	return h.Entity
+}
+
+// throttleKey adds the category, kept in the entity column: the table's key
+// cannot gain a column on machines that already have it. Plain coding adds
+// nothing, as before categories counted.
+func throttleKey(h heartbeat.Heartbeat) string {
+	if c := strOrEmpty(h.Category); c != "" && c != "coding" {
+		return throttleBase(h) + "\n" + c
+	}
+	return throttleBase(h)
 }
 
 func strOrEmpty(p *string) string {

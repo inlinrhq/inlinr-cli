@@ -94,7 +94,7 @@ func TestShouldEmitZeroRateLimitDisables(t *testing.T) {
 	}
 }
 
-func TestShouldEmitGivesEachCategoryItsWindow(t *testing.T) {
+func TestShouldEmitLetsACategoryChangeThrough(t *testing.T) {
 	q, _ := Open(filepath.Join(t.TempDir(), "q.db"))
 	defer q.Close()
 	ctx := context.Background()
@@ -112,10 +112,36 @@ func TestShouldEmitGivesEachCategoryItsWindow(t *testing.T) {
 		}
 		return ok
 	}
-	if !send("coding", 1000) || !send("debugging", 1010) {
-		t.Error("debugging right after an edit should be sent")
+	if !send("coding", 1000) || !send("building", 1001) {
+		t.Error("a build right after an edit should be sent")
 	}
-	if send("coding", 1020) || send("debugging", 1030) {
-		t.Error("each category should still be throttled")
+	if send("building", 1002) {
+		t.Error("the same category should still be throttled")
+	}
+	if !send("coding", 1004) {
+		t.Error("the return to coding should be sent")
+	}
+	if send("coding", 1100) {
+		t.Error("the same category should still be throttled")
+	}
+}
+
+func TestShouldEmitKeepsProjectsWithNoFileApart(t *testing.T) {
+	q, _ := Open(filepath.Join(t.TempDir(), "q.db"))
+	defer q.Close()
+	ctx := context.Background()
+
+	a := heartbeat.Heartbeat{Entity: "vscode", Type: "app", ProjectGitRemote: "r1", Time: 1000}
+	if err := q.MarkEmitted(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	b := a
+	b.ProjectGitRemote, b.Time = "r2", 1010
+	if ok, err := q.ShouldEmit(ctx, b, 120); err != nil || !ok {
+		t.Errorf("another project should be sent: %v %v", ok, err)
+	}
+	a.Time = 1010
+	if ok, _ := q.ShouldEmit(ctx, a, 120); ok {
+		t.Error("the same project should be throttled")
 	}
 }
