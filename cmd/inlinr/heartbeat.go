@@ -130,7 +130,7 @@ func runHeartbeat(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// Apply per-(entity, branch, editor) rate-limit from config. Writes always
+	// Apply per-(entity, branch, editor, category) rate-limit from config. Writes always
 	// pass through regardless of the rate-limit (save events are signal-rich).
 	rateLimit := cfg.Behavior.HeartbeatRateLimitSeconds
 	if err := enqueue(ctx, q, primary, rateLimit, cfg); err != nil {

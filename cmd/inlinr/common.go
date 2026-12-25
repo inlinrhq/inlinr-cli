@@ -33,8 +33,8 @@ func openLogFile(path string) (func() error, error) {
 // MultiWriter when --log-file is set.
 var logSink io.Writer = os.Stderr
 
-// dedupBeats drops consecutive beats sharing the same (entity, branch, editor)
-// within a 1s window. Matches WakaTime's offline-queue dedup semantics.
+// dedupBeats drops consecutive beats sharing the same (entity, branch, editor,
+// category) within a 1s window. Matches WakaTime's offline-queue dedup semantics.
 // Input must be pre-sorted by time asc; in practice the CLI always calls this
 // with the buffer in arrival order, which is near-monotonic time.
 func dedupBeats(beats []heartbeat.Heartbeat) []heartbeat.Heartbeat {
@@ -67,6 +67,9 @@ func isDup(a, b heartbeat.Heartbeat, windowSec float64) bool {
 		return false
 	}
 	if strPtrVal(a.Editor) != strPtrVal(b.Editor) {
+		return false
+	}
+	if strPtrVal(a.Category) != strPtrVal(b.Category) {
 		return false
 	}
 	gap := b.Time - a.Time

@@ -93,3 +93,29 @@ func TestShouldEmitZeroRateLimitDisables(t *testing.T) {
 		t.Error("rate-limit 0 should disable throttling")
 	}
 }
+
+func TestShouldEmitGivesEachCategoryItsWindow(t *testing.T) {
+	q, _ := Open(filepath.Join(t.TempDir(), "q.db"))
+	defer q.Close()
+	ctx := context.Background()
+
+	send := func(category string, at float64) bool {
+		h := heartbeat.Heartbeat{Entity: "a.ts", Category: strp(category), Time: at}
+		ok, err := q.ShouldEmit(ctx, h, 120)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok {
+			if err := q.MarkEmitted(ctx, h); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return ok
+	}
+	if !send("coding", 1000) || !send("debugging", 1010) {
+		t.Error("debugging right after an edit should be sent")
+	}
+	if send("coding", 1020) || send("debugging", 1030) {
+		t.Error("each category should still be throttled")
+	}
+}

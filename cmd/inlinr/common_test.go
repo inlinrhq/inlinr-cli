@@ -55,3 +55,13 @@ func TestDedupBeatsKeepsDifferentBranch(t *testing.T) {
 		t.Fatalf("len = %d, want 2", len(out))
 	}
 }
+
+func TestDedupBeatsKeepsDifferentCategory(t *testing.T) {
+	beats := []heartbeat.Heartbeat{
+		{Entity: "a.ts", Editor: strp("vscode"), Category: strp("coding"), Time: 100.0},
+		{Entity: "a.ts", Editor: strp("vscode"), Category: strp("debugging"), Time: 100.3},
+	}
+	if out := dedupBeats(beats); len(out) != 2 {
+		t.Fatalf("len = %d, want 2", len(out))
+	}
+}

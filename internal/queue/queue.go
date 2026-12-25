@@ -53,7 +53,8 @@ func Open(path string) (*Queue, error) {
 	return &Queue{db: db}, nil
 }
 
-// ShouldEmit returns true if a heartbeat for (entity, branch, editor) at
+// ShouldEmit returns true if a heartbeat for (entity, branch, editor), and
+// its category when that is not plain coding (throttleEntity), at
 // `time` should be enqueued. Saves (isWrite) always pass. Otherwise we
 // suppress if the previous emit for the same key was within rateLimitSec.
 // rateLimitSec <= 0 disables the check.
@@ -67,7 +68,7 @@ func (q *Queue) ShouldEmit(ctx context.Context, h heartbeat.Heartbeat, rateLimit
 	var last float64
 	err := q.db.QueryRowContext(ctx,
 		`SELECT time FROM last_emits WHERE entity = ? AND branch = ? AND editor = ?`,
-		h.Entity, branch, editor,
+		throttleEntity(h), branch, editor,
 	).Scan(&last)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
@@ -84,9 +85,20 @@ func (q *Queue) MarkEmitted(ctx context.Context, h heartbeat.Heartbeat) error {
 	_, err := q.db.ExecContext(ctx,
 		`INSERT INTO last_emits (entity, branch, editor, time) VALUES (?, ?, ?, ?)
 		 ON CONFLICT(entity, branch, editor) DO UPDATE SET time = excluded.time`,
-		h.Entity, strOrEmpty(h.Branch), strOrEmpty(h.Editor), h.Time,
+		throttleEntity(h), strOrEmpty(h.Branch), strOrEmpty(h.Editor), h.Time,
 	)
 	return err
+}
+
+// throttleEntity is the entity a beat is throttled under. A debug session or
+// a build started right after an edit of the same file has a window of its
+// own, or it would never be sent. Kept in the entity column: the table's key
+// cannot gain a column on machines that already have it.
+func throttleEntity(h heartbeat.Heartbeat) string {
+	if c := strOrEmpty(h.Category); c != "" && c != "coding" {
+		return h.Entity + "\n" + c
+	}
+	return h.Entity
 }
 
 func strOrEmpty(p *string) string {
