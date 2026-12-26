@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/inlinrhq/inlinr-cli/internal/gitctx"
 )
 
 // Backend is the inlinr API as the tools see it. HTTPBackend is the real one;
@@ -320,7 +322,7 @@ func (t *Tools) timeSummary(ctx context.Context, args json.RawMessage) Result {
 		return failure(signInFirst)
 	}
 	q := url.Values{}
-	for k, v := range map[string]string{"period": a.Period, "from": a.From, "to": a.To, "project": a.Project} {
+	for k, v := range map[string]string{"period": a.Period, "from": a.From, "to": a.To, "project": gitctx.WithoutCredentials(a.Project)} {
 		if v != "" {
 			q.Set(k, v)
 		}
@@ -360,7 +362,7 @@ func (t *Tools) logTime(ctx context.Context, args json.RawMessage) Result {
 		body["billable"] = *a.Billable
 	}
 	if a.Project != "" {
-		body["project"] = a.Project
+		body["project"] = gitctx.WithoutCredentials(a.Project)
 	}
 	return t.answer(ctx, http.MethodPost, "/api/v1/me/entries", nil, body)
 }
@@ -471,7 +473,7 @@ func (t *Tools) myUpgrades(ctx context.Context, args json.RawMessage) Result {
 	}
 	q := url.Values{}
 	if a.Project != "" {
-		q.Set("project", a.Project)
+		q.Set("project", gitctx.WithoutCredentials(a.Project))
 	}
 	if a.IncludeDev != nil && !*a.IncludeDev {
 		q.Set("dev", "0")

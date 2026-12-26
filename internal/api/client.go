@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/inlinrhq/inlinr-cli/internal/commits"
+	"github.com/inlinrhq/inlinr-cli/internal/gitctx"
 	"github.com/inlinrhq/inlinr-cli/internal/heartbeat"
 )
 
@@ -102,6 +103,10 @@ func (c *Client) CheckToken(ctx context.Context) error {
 // SendHeartbeats POSTs a batch to /api/v1/heartbeats. Returns the parsed
 // response on success, or one of the sentinel errors above.
 func (c *Client) SendHeartbeats(ctx context.Context, beats []heartbeat.Heartbeat) (*BulkResponse, error) {
+	// A beat queued by an older version can still hold a remote's token.
+	for i := range beats {
+		beats[i].ProjectGitRemote = gitctx.WithoutCredentials(beats[i].ProjectGitRemote)
+	}
 	body, err := json.Marshal(beats)
 	if err != nil {
 		return nil, err
