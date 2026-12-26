@@ -7,10 +7,14 @@ import (
 
 var (
 	webScheme = regexp.MustCompile(`(?i)(https?|ftps?)$`)
-	// `user:token@host/a/b` or `user:token@host:a/b`: no scheme, a secret.
-	bareSecret = regexp.MustCompile(`^[^/\\@:\s.]+:[^/\\@\s]+@([^/\\@\s]+[:/])`)
+	// `user:token@host.dev/a/b` or `user:token@host.dev:a/b`: no scheme.
+	bareSecret = regexp.MustCompile(`^[^/\\@:\s]+:[^/\\@\s]+@([^/\\@:\s]+\.[^/\\@:\s]+[:/])`)
+	// `private_token=…`, one parameter of a query.
+	secretParam = regexp.MustCompile(`(?i)^[^=]*(?:token|secret|passw|pwd|auth|key|sig)[^=]*=`)
 	// A colon followed by something other than a port, outside `[::1]`.
-	notAPort = regexp.MustCompile(`^[^\[\]:]*:[^0-9]`)
+	notAPort = regexp.MustCompile(`^[^\[\]:]*:[0-9]*[^0-9]`)
+	// Up to the last `@` that does not start a path segment.
+	pastPassword = regexp.MustCompile(`(?s)^.*[^/]@`)
 )
 
 // WithoutCredentials returns a git remote without what signs in to it,
@@ -21,10 +25,11 @@ var (
 // same.
 //
 //   - http(s) and ftp(s): the whole user part goes, since a token is often
-//     the user name alone (`https://ghp_…@github.com/a/b`), and so does the
-//     query (`?private_token=…`), which names no repository.
+//     the user name alone (`https://ghp_…@github.com/a/b`).
 //   - Any other scheme keeps its user, needed to reach it (`ssh://git@host`,
 //     `codecommit::eu-west-1://profile@repo`), and loses the password.
+//   - A parameter named like a secret (`?private_token=…`) goes. The
+//     rest of the query stays: it can name the repository (`?p=b.git`).
 //   - `git@host:a/b` holds no secret; `user:token@host/a/b`, a web address
 //     without its scheme, does.
 func WithoutCredentials(remote string) string {
@@ -39,26 +44,40 @@ func WithoutCredentials(remote string) string {
 	}
 	// A `/`, `?` or `#` left unescaped in a password ends the authority
 	// early: what follows the colon is then no port, and the `@` is further
-	// on.
+	// on (one right after a `/` is a scope in the path, `/@acme/b`).
 	if !strings.Contains(authority, "@") && notAPort.MatchString(authority) {
-		if at := strings.LastIndex(rest, "@"); at >= 0 {
-			authority = rest[:at+1]
+		if m := pastPassword.FindString(rest); m != "" {
+			authority = m
 		}
 	}
 	at := strings.LastIndex(authority, "@")
-	address := rest[at+1:]
-	if webScheme.MatchString(scheme) {
-		if end := strings.IndexAny(address, "?#"); end >= 0 {
-			address = address[:end]
-		}
-		return scheme + "://" + address
-	}
 	user := ""
-	if at > 0 {
+	if at > 0 && !webScheme.MatchString(scheme) {
 		user, _, _ = strings.Cut(authority[:at], ":")
 	}
 	if user != "" {
 		user += "@"
 	}
-	return scheme + "://" + user + address
+	return scheme + "://" + user + withoutSecretParams(rest[at+1:])
+}
+
+func withoutSecretParams(address string) string {
+	before, tail, ok := strings.Cut(address, "?")
+	if !ok {
+		return address
+	}
+	query, fragment := tail, ""
+	if i := strings.Index(tail, "#"); i >= 0 {
+		query, fragment = tail[:i], tail[i:]
+	}
+	kept := []string{}
+	for _, p := range strings.Split(query, "&") {
+		if !secretParam.MatchString(p) {
+			kept = append(kept, p)
+		}
+	}
+	if len(kept) > 0 {
+		before += "?" + strings.Join(kept, "&")
+	}
+	return before + fragment
 }
