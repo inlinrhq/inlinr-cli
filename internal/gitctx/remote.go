@@ -8,9 +8,9 @@ import (
 var (
 	webScheme = regexp.MustCompile(`(?i)(https?|ftps?)$`)
 	// `user:token@host.dev/a/b` or `user:token@host.dev:a/b`: no scheme.
-	bareSecret = regexp.MustCompile(`^[^/\\@:\s]+:[^/\\@\s]+@([^/\\@:\s]+\.[^/\\@:\s]+[:/])`)
-	// `private_token=…`, one parameter of a query.
-	secretParam = regexp.MustCompile(`(?i)^[^=]*(?:token|secret|passw|pwd|auth|key|sig)[^=]*=`)
+	bareSecret = regexp.MustCompile(`^[^/\\@:\s.]+:[^/\\@\s]+@([^/\\@:\s]+\.[^/\\@:\s]+[:/])`)
+	// `?private_token=…`, one parameter of a query with its separator.
+	secretParam = regexp.MustCompile(`(?i)[?&;](?:pat|[^=&;]*(?:token|secret|pass|pwd|auth|key|sig|jwt|cred)[^=&;]*)=[^&;]*`)
 	// A colon followed by something other than a port, outside `[::1]`.
 	notAPort = regexp.MustCompile(`^[^\[\]:]*:[0-9]*[^0-9]`)
 	// Up to the last `@` that does not start a path segment.
@@ -30,8 +30,10 @@ var (
 //     `codecommit::eu-west-1://profile@repo`), and loses the password.
 //   - A parameter named like a secret (`?private_token=…`) goes. The
 //     rest of the query stays: it can name the repository (`?p=b.git`).
+//     What follows a `#` in a web address never does, and goes.
 //   - `git@host:a/b` holds no secret; `user:token@host/a/b`, a web address
-//     without its scheme, does.
+//     without its scheme, does. A dot in that user reads as a host
+//     (`git.corp.fr:me@corp.fr/b` is an ssh remote), so it stays as written.
 func WithoutCredentials(remote string) string {
 	s := strings.TrimSpace(remote)
 	scheme, rest, ok := strings.Cut(s, "://")
@@ -51,14 +53,19 @@ func WithoutCredentials(remote string) string {
 		}
 	}
 	at := strings.LastIndex(authority, "@")
+	address := rest[at+1:]
+	web := webScheme.MatchString(scheme)
+	if web {
+		address, _, _ = strings.Cut(address, "#")
+	}
 	user := ""
-	if at > 0 && !webScheme.MatchString(scheme) {
+	if at > 0 && !web {
 		user, _, _ = strings.Cut(authority[:at], ":")
 	}
 	if user != "" {
 		user += "@"
 	}
-	return scheme + "://" + user + withoutSecretParams(rest[at+1:])
+	return scheme + "://" + user + withoutSecretParams(address)
 }
 
 func withoutSecretParams(address string) string {
@@ -70,14 +77,9 @@ func withoutSecretParams(address string) string {
 	if i := strings.Index(tail, "#"); i >= 0 {
 		query, fragment = tail[:i], tail[i:]
 	}
-	kept := []string{}
-	for _, p := range strings.Split(query, "&") {
-		if !secretParam.MatchString(p) {
-			kept = append(kept, p)
-		}
+	query = secretParam.ReplaceAllString("?"+query, "")
+	if query != "" {
+		query = "?" + query[1:]
 	}
-	if len(kept) > 0 {
-		before += "?" + strings.Join(kept, "&")
-	}
-	return before + fragment
+	return before + query + fragment
 }

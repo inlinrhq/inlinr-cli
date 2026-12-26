@@ -250,3 +250,25 @@ func TestFindUsagesReadsOnlyThisCodebase(t *testing.T) {
 		t.Error("a name that is not a package must be refused")
 	}
 }
+
+func TestAProjectRemoteLosesItsToken(t *testing.T) {
+	const want = "https://host.dev/a/b.git"
+	for tool, given := range map[string]string{
+		"time_summary": `{"project":"https://me:s3cret@host.dev/a/b.git"}`,
+		"my_upgrades":  `{"project":"https://me:s3cret@host.dev/a/b.git"}`,
+		"log_time":     `{"minutes":30,"project":"https://me:s3cret@host.dev/a/b.git"}`,
+	} {
+		b := &fakeBackend{signedIn: true, status: 200, reply: `{}`}
+		(&Tools{Backend: b}).Call(context.Background(), tool, json.RawMessage(given))
+		if len(b.calls) != 1 {
+			t.Fatalf("%s: %d calls", tool, len(b.calls))
+		}
+		got := b.calls[0].query.Get("project")
+		if tool == "log_time" {
+			got, _ = b.calls[0].body.(map[string]any)["project"].(string)
+		}
+		if got != want {
+			t.Errorf("%s sent %q", tool, got)
+		}
+	}
+}
