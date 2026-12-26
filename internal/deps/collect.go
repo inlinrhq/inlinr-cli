@@ -83,14 +83,17 @@ func Collect(repoRoot string) (Upload, bool) {
 			break
 		}
 	}
+	// No package.json where one is usually kept: the projects may each sit
+	// in a folder of their own. The first becomes the root and is read like
+	// any root, workspace included; the others are separate projects, as
+	// the next sync finds them.
+	var fallback []*manifest
 	if root == nil {
-		// No package.json where one is usually kept: the projects may each
-		// sit in a folder of their own. The first becomes the root.
-		separate := separateManifests(repoRoot, "")
-		if len(separate) == 0 {
+		fallback = separateManifests(repoRoot, "")
+		if len(fallback) == 0 {
 			return Upload{}, false
 		}
-		return upload(repoRoot, separate[0], separate[1:], nil, separate), true
+		root = fallback[0]
 	}
 	base := dirOf(root.path)
 
@@ -104,19 +107,39 @@ func Collect(repoRoot string) (Upload, bool) {
 	patterns = append(patterns, workspacePatterns(root.raw["workspaces"])...)
 
 	manifests := []*manifest{root}
+	inWorkspace := map[string]bool{}
 	for _, dir := range expandWorkspaces(repoRoot, base, patterns) {
 		if m := readManifest(repoRoot, joinPath(dir, "package.json")); m != nil {
 			manifests = append(manifests, m)
+			inWorkspace[m.path] = true
 		}
 	}
-	var separate []*manifest
-	if len(patterns) == 0 {
-		// No workspace declared: projects kept side by side (frontend/,
-		// backend/) each have their own package.json and lockfile.
-		separate = separateManifests(repoRoot, root.path)
-		manifests = append(manifests, separate...)
+
+	// Projects side by side only where the repository's shape says there
+	// may be some, as the server's GitHub read: a root in a subfolder, a
+	// root of tooling (no production dependency, no workspace), or none.
+	var candidates []*manifest
+	switch {
+	case fallback != nil:
+		candidates = fallback[1:]
+	case base != "" || (len(patterns) == 0 && !hasProdDependencies(root)):
+		candidates = separateManifests(repoRoot, root.path)
 	}
+	var separate []*manifest
+	for _, m := range candidates {
+		if inWorkspace[m.path] || (base != "" && strings.HasPrefix(m.path, base+"/")) {
+			continue
+		}
+		separate = append(separate, m)
+	}
+	manifests = append(manifests, separate...)
 	return upload(repoRoot, root, manifests[1:], pnpmText, separate), true
+}
+
+// hasProdDependencies: the manifest's `dependencies` block names a package.
+func hasProdDependencies(m *manifest) bool {
+	var deps map[string]any
+	return json.Unmarshal(m.raw["dependencies"], &deps) == nil && len(deps) > 0
 }
 
 // upload builds the body: the root first, then the others, with the

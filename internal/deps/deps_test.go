@@ -265,7 +265,8 @@ func TestDueAndDefer(t *testing.T) {
 
 func TestCollectSeparateProjects(t *testing.T) {
 	root := t.TempDir()
-	write(t, root, "package.json", `{"dependencies":{"react":"^19.0.0"}}`)
+	// A root of tooling only: the projects are in the folders.
+	write(t, root, "package.json", `{"devDependencies":{"prettier":"^3.0.0"}}`)
 	write(t, root, "api/package.json", `{"dependencies":{"hono":"^4.0.0"}}`)
 	write(t, root, "api/package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/hono":{"version":"4.6.1"}}}`)
 	write(t, root, "services/mailer/package.json", `{"name":"mailer"}`)
@@ -325,7 +326,7 @@ func TestCollectSeparateSkipsOtherClonesAndUntracked(t *testing.T) {
 
 func TestCollectSeparateEdges(t *testing.T) {
 	root := t.TempDir()
-	write(t, root, "package.json", `{"dependencies":{"hono":"^1.0.0"}}`)
+	write(t, root, "package.json", `{"devDependencies":{"hono":"^1.0.0"}}`)
 	write(t, root, "package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/hono":{"version":"1.0.0"}}}`)
 	write(t, root, "api/package.json", `{"dependencies":{"hono":"^4.0.0"}}`)
 	write(t, root, "SRC/package.json", `{"name":"code"}`)
@@ -355,5 +356,27 @@ func TestCollectNoSeparateWithWorkspace(t *testing.T) {
 	up, _ := Collect(root)
 	if !reflect.DeepEqual(paths(up), []string{"package.json", "apps/web/package.json"}) {
 		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectPlainRepositoryReadsNoFolder(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"dependencies":{"next":"^16.0.0"}}`)
+	write(t, root, "docs/package.json", `{"name":"docs"}`)
+	up, _ := Collect(root)
+	if !reflect.DeepEqual(paths(up), []string{"package.json"}) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectFallbackRootReadsItsWorkspace(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "web/package.json", `{"workspaces":["packages/*"]}`)
+	write(t, root, "web/packages/ui/package.json", `{"name":"ui"}`)
+	write(t, root, "worker/package.json", `{"dependencies":{"zod":"^3.0.0"}}`)
+	up, _ := Collect(root)
+	want := []string{"web/package.json", "web/packages/ui/package.json", "worker/package.json"}
+	if up.RootPath != "web/package.json" || !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("root %q, got %v", up.RootPath, paths(up))
 	}
 }
