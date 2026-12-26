@@ -25,12 +25,7 @@ commentaires, README et notes de release en anglais.
   conteneur cloud signe « Claude » par défaut : le hook `SessionStart` de
   `.claude/settings.json` règle l'identité et copie `.githooks/` dans
   `.git/hooks/`, dans le cloud seulement. Sur un PC, une fois par clone : les
-  deux `git config`, puis `cp .githooks/* .git/hooks/`. Les squash faits par
-  GitHub prennent l'adresse du compte : tant que « Keep my email addresses
-  private » n'est pas coché dans les réglages GitHub de Thibault (son geste),
-  ils portent son adresse Gmail. Relevé du 24/11 : c'est le cas de tous les
-  derniers commits de `main` de ce dépôt public ; ceux des PR portent bien la
-  noreply.
+  deux `git config`, puis `cp .githooks/* .git/hooks/`.
 - `.githooks/commit-msg` refuse une ligne d'attribution dans un message ;
   l'étape « No attribution » de la CI relit les commits de la PR et refuse une
   branche `claude/`, mais ne lit ni le titre ni le corps de la PR (écart
@@ -40,9 +35,6 @@ commentaires, README et notes de release en anglais.
 - Une branche par ticket : le `gitBranchName` de Linear, sans le changer (on
   renomme le ticket avant), partie du dernier `origin/main`. Jamais de push
   forcé sur `main`, jamais de réécriture d'une branche partagée.
-- Une branche fusionnée est supprimée : « Automatically delete head
-  branches » coché dans les réglages du dépôt, un geste de Thibault. Relevé
-  du 24/11 : 46 branches fusionnées restaient dans les cinq dépôts d'Inlinr.
 - Commits en Conventional Commits, en anglais : `type(scope): summary`
   (impératif, minuscules, sans point, 72 caractères au plus), le pourquoi en
   dessous, puis `Refs: THI-NN`. Types : feat, fix, perf, refactor, docs, test,
@@ -58,7 +50,8 @@ commentaires, README et notes de release en anglais.
    vérifiable, mesure après sortie, ce qu'il faudra publier.
 2. Branche, PR **en brouillon** dès le premier push : le travail et les
    relectures s'y font. Elle passe prête **une seule fois**, à la fin.
-3. Les contrôles de `ci.yml` passent dans la session avant chaque push :
+3. Avant un push, les contrôles de ce qui a changé ; tous ceux de `ci.yml`,
+   une fois, avant de passer la PR prête :
    `gofmt -l .` (aucune sortie), `go vet ./...`, `go build ./...`,
    `go test ./...`, `go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...`.
 4. Deux relectures indépendantes (plus bas), chaque remarque corrigée ou
@@ -81,13 +74,9 @@ Verification dit ce qui a tourné, ce que ça a donné et ce que les relectures
 ont changé. Deployment dit « none », ou la release : le numéro de `VERSION` et
 l'ordre avec les autres dépôts. Le corps s'écrit avec `UpdatePullRequest` du connecteur Linear : `gh api` remet le pied d'attribution (`socle:traps`).
 
-`main` est protégée là où un merge livre : PR obligatoire, squash seul,
-contrôle de CI requis (modèle : `.github/rulesets/main.json` de Koleko).
-Au 24/11, ce dépôt ne l'a pas,
-alors qu'un merge qui change la version publie.
-Les réglages du dépôt prennent le titre et le message de squash de la PR,
-suppriment la branche au merge et coupent le commit de fusion et le rebase.
-Ce sont des réglages de Thibault : une session ne les change pas elle-même.
+`main` est tenue par le ruleset GitHub `main` (depuis le 09/12) : PR
+obligatoire, squash seul, contrôle `test` requis. Les réglages du dépôt et qui
+les change : `socle:rules`, github.
 
 ## Relecture
 
@@ -133,7 +122,7 @@ test sauté).
   `cmd/inlinr/`.
 - Dépendances : la règle est commune (`socle:rules`, qualité,
   « Dependencies ») ; `govulncheck` tourne aussi en CI.
-  La passe se fait depuis inlinr-web, avec sa skill `deps`
+  La passe mensuelle se fait depuis inlinr-web, avec sa skill `deps`
   (`.claude/skills/deps`, section « The plugins ») : ce dépôt n'en a pas de
   copie (tranché le 02/12, Thibault peut le rouvrir).
 - Une règle ou un contrat qui change met à jour, dans la même PR, le CLAUDE.md
