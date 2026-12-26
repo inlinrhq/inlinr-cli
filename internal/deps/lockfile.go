@@ -42,7 +42,7 @@ func installedVersions(repoRoot, base string, manifests []*manifest) map[string]
 		{"bun.lock", bunLookup},
 		{"yarn.lock", func(b []byte) func(string, string, string) string { return yarnLookup(string(b)) }},
 	} {
-		data, err := readLock(filepath.Join(repoRoot, filepath.FromSlash(joinPath(base, lf.file))))
+		data, err := readLock(repoRoot, filepath.Join(repoRoot, filepath.FromSlash(joinPath(base, lf.file))))
 		if err == nil {
 			lookup = lf.parse(data)
 			break
@@ -72,8 +72,8 @@ func installedVersions(repoRoot, base string, manifests []*manifest) map[string]
 	return out
 }
 
-func readLock(path string) ([]byte, error) {
-	data, err := readSized(path, maxLockBytes)
+func readLock(repoRoot, path string) ([]byte, error) {
+	data, err := readSized(repoRoot, path, maxLockBytes)
 	if err != nil {
 		return nil, err
 	}

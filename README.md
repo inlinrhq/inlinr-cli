@@ -171,7 +171,8 @@ private repository, or one not on GitHub. `inlinr heartbeat` runs it at most
 once a day per repository; it reads nothing unless the project is followed
 on inlinr.com, and only on the default branch. It reads the root
 `package.json`, the packages its workspace declares, and, when no workspace
-is declared, the `package.json` of projects kept side by side in top-level
+is declared or the root sits in a subfolder, the `package.json` of projects
+kept side by side in top-level
 folders (or inside `apps/`, `packages/`, `services/`…), only those git
 tracks. What leaves the machine: each `package.json`'s path (its folder
 names) and its name, version, dependency blocks, workspaces and catalogs,

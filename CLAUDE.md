@@ -91,7 +91,8 @@ inlinr sync-deps [--dir <folder>] [--remote <url>] [--force] [--dry-run]
   in a subfolder or is missing (each top-level folder and each
   one inside `apps/`, `packages/`, `services/`, `projects/`, `sites/`,
   `libs/`, 20 at most, folders of code such as `src` skipped; a
-  package.json git does not track, one inside another clone, or a link,
+  package.json git does not track, one inside another clone, or one a link
+  leads out of the repository,
   never; nothing beside the root when git cannot say what it tracks, and
   a fallback root's workspace held to the same rule), 61 manifests at
   most (the server's ceiling),

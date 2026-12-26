@@ -354,12 +354,12 @@ func TestCollectStaysUnderTheServersCeiling(t *testing.T) {
 		write(t, root, fmt.Sprintf("web/packages/p%02d/package.json", i), `{"name":"p"}`)
 	}
 	for i := 0; i < 25; i++ {
-		write(t, root, fmt.Sprintf("w%02d/package.json", i), `{"name":"w"}`)
+		write(t, root, fmt.Sprintf("x%02d/package.json", i), `{"name":"w"}`)
 	}
 	gitAdd(t, root, ".")
 	up, _ := Collect(root)
-	if len(up.Manifests)+1 > MaxManifests {
-		t.Fatalf("%d manifests, the server takes %d", len(up.Manifests)+1, MaxManifests)
+	if up.RootPath != "web/package.json" || len(up.Manifests) != MaxManifests {
+		t.Fatalf("root %q, %d manifests, the server takes %d", up.RootPath, len(up.Manifests), MaxManifests)
 	}
 }
 
@@ -438,6 +438,28 @@ func TestCollectFallbackRootReadsItsWorkspace(t *testing.T) {
 	want := []string{"web/package.json", "web/packages/ui/package.json", "worker/package.json"}
 	if up.RootPath != "web/package.json" || !reflect.DeepEqual(paths(up), want) {
 		t.Fatalf("root %q, got %v", up.RootPath, paths(up))
+	}
+}
+
+func TestCollectLinksStayInTheRepository(t *testing.T) {
+	outside := t.TempDir()
+	write(t, outside, "package.json", `{"name":"SECRET-OUTSIDE"}`)
+	root := t.TempDir()
+	write(t, root, "package.json", `{"workspaces":["packages/*"],"dependencies":{"hono":"^4.0.0"}}`)
+	write(t, root, "locks/package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/hono":{"version":"4.6.1"}}}`)
+	if err := os.MkdirAll(filepath.Join(root, "packages"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if os.Symlink(outside, filepath.Join(root, "packages", "evil")) != nil ||
+		os.Symlink(filepath.Join(root, "locks", "package-lock.json"), filepath.Join(root, "package-lock.json")) != nil {
+		t.Skip("no symlinks here")
+	}
+	up, _ := Collect(root)
+	if want := []string{"package.json"}; !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+	if up.Installed["package.json"]["hono"] != "4.6.1" {
+		t.Fatalf("a lockfile linked inside the repository was not read: %v", up.Installed)
 	}
 }
 

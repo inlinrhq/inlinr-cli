@@ -105,7 +105,7 @@ func Collect(repoRoot string) (Upload, bool) {
 
 	var pnpmText *string
 	var patterns []string
-	if data, err := readSmall(filepath.Join(repoRoot, filepath.FromSlash(joinPath(base, "pnpm-workspace.yaml")))); err == nil {
+	if data, err := readSmall(repoRoot, filepath.Join(repoRoot, filepath.FromSlash(joinPath(base, "pnpm-workspace.yaml")))); err == nil {
 		text := string(data)
 		pnpmText = &text
 		patterns = append(patterns, pnpmPackages(text)...)
@@ -321,26 +321,39 @@ func separateManifests(repoRoot, rootPath string) []*manifest {
 	return out
 }
 
-func readSmall(path string) ([]byte, error) {
-	return readSized(path, maxFileBytes)
+func readSmall(repoRoot, path string) ([]byte, error) {
+	return readSized(repoRoot, path, maxFileBytes)
 }
 
-func readSized(path string, max int64) ([]byte, error) {
-	// Lstat: a package.json committed as a link could point anywhere on the
-	// machine, outside the repository.
-	info, err := os.Lstat(path)
+// readSized reads a file of the repository. A link is followed only while
+// it stays inside the repository: a package.json, or a folder on its path,
+// linked to elsewhere on the machine is never read.
+func readSized(repoRoot, path string, max int64) ([]byte, error) {
+	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > max {
+	base, err := filepath.EvalSymlinks(repoRoot)
+	if err != nil {
+		return nil, err
+	}
+	if rel, err := filepath.Rel(base, real); err != nil || rel == ".." ||
+		strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, os.ErrPermission
+	}
+	info, err := os.Stat(real)
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() || info.Size() > max {
 		return nil, os.ErrInvalid
 	}
-	return os.ReadFile(path)
+	return os.ReadFile(real)
 }
 
 // readManifest parses one package.json and keeps only the fields sent.
 func readManifest(repoRoot, rel string) *manifest {
-	data, err := readSmall(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+	data, err := readSmall(repoRoot, filepath.Join(repoRoot, filepath.FromSlash(rel)))
 	if err != nil {
 		return nil
 	}
