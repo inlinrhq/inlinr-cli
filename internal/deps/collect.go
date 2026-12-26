@@ -83,7 +83,13 @@ func Collect(repoRoot string) (Upload, bool) {
 		}
 	}
 	if root == nil {
-		return Upload{}, false
+		// No package.json where one is usually kept: the projects may each
+		// sit in a folder of their own. The first becomes the root.
+		separate := separateManifests(repoRoot, "")
+		if len(separate) == 0 {
+			return Upload{}, false
+		}
+		return upload(repoRoot, separate[0], separate[1:], nil, separate), true
 	}
 	base := dirOf(root.path)
 
@@ -102,17 +108,122 @@ func Collect(repoRoot string) (Upload, bool) {
 			manifests = append(manifests, m)
 		}
 	}
+	var separate []*manifest
+	if len(patterns) == 0 {
+		// No workspace declared: projects kept side by side (frontend/,
+		// backend/) each have their own package.json and lockfile.
+		separate = separateManifests(repoRoot, root.path)
+		manifests = append(manifests, separate...)
+	}
+	return upload(repoRoot, root, manifests[1:], pnpmText, separate), true
+}
+
+// upload builds the body: the root first, then the others, with the
+// versions each lockfile installed. A separate project's come from the
+// lockfile beside its own package.json, the rest from the root's.
+func upload(repoRoot string, root *manifest, others []*manifest, pnpmText *string, separate []*manifest) Upload {
+	base := dirOf(root.path)
+	isSeparate := map[*manifest]bool{}
+	for _, m := range separate {
+		isSeparate[m] = true
+	}
+	all := append([]*manifest{root}, others...)
+	var own []*manifest
+	for _, m := range all {
+		if !isSeparate[m] {
+			own = append(own, m)
+		}
+	}
 
 	up := Upload{RootPath: root.path, PnpmWorkspace: pnpmText}
-	for _, m := range manifests {
+	for _, m := range all {
 		content, err := json.Marshal(m.raw)
 		if err != nil {
 			continue
 		}
 		up.Manifests = append(up.Manifests, File{Path: m.path, Content: string(content)})
 	}
-	up.Installed = installedVersions(repoRoot, base, manifests)
-	return up, true
+	installed := installedVersions(repoRoot, base, own)
+	for _, m := range separate {
+		for path, versions := range installedVersions(repoRoot, dirOf(m.path), []*manifest{m}) {
+			if installed == nil {
+				installed = map[string]map[string]string{}
+			}
+			installed[path] = versions
+		}
+	}
+	up.Installed = installed
+	return up
+}
+
+// notAProject are top-level folders that hold a project's own code or
+// tooling, never a separate project. Same list as the server's GitHub read
+// (src/lib/deps/github-manifest.ts).
+var notAProject = map[string]bool{
+	"node_modules": true, "src": true, "lib": true, "public": true,
+	"static": true, "assets": true, "scripts": true, "bin": true,
+	"config": true, "types": true, "test": true, "tests": true,
+	"__tests__": true, "fixtures": true, "__fixtures__": true,
+	"examples": true, "example": true, "dist": true, "build": true,
+	"out": true, "coverage": true, "vendor": true, "prisma": true,
+	"migrations": true,
+}
+
+// projectContainers are folders whose children are usually projects.
+var projectContainers = map[string]bool{
+	"apps": true, "packages": true, "services": true, "projects": true,
+	"sites": true, "libs": true,
+}
+
+// MaxSeparateDirs matches the server's ceiling on folders tried.
+const MaxSeparateDirs = 20
+
+// separateManifests reads the package.json of each top-level folder, and of
+// each folder inside the usual containers, leaving rootPath out.
+func separateManifests(repoRoot, rootPath string) []*manifest {
+	keep := func(name string) bool {
+		return !strings.HasPrefix(name, ".") && !strings.HasPrefix(name, "_") &&
+			!notAProject[strings.ToLower(name)]
+	}
+	var dirs []string
+	entries, err := os.ReadDir(repoRoot)
+	if err != nil {
+		return nil
+	}
+	for _, e := range entries {
+		if !e.IsDir() || !keep(e.Name()) {
+			continue
+		}
+		if !projectContainers[strings.ToLower(e.Name())] {
+			dirs = append(dirs, e.Name())
+			continue
+		}
+		children, err := os.ReadDir(filepath.Join(repoRoot, e.Name()))
+		if err != nil {
+			continue
+		}
+		for _, c := range children {
+			if c.IsDir() && keep(c.Name()) {
+				dirs = append(dirs, e.Name()+"/"+c.Name())
+			}
+		}
+	}
+	sort.Strings(dirs)
+	rootDir := dirOf(rootPath)
+	var out []*manifest
+	tried := 0
+	for _, d := range dirs {
+		if rootPath != "" && d == rootDir {
+			continue
+		}
+		if tried++; tried > MaxSeparateDirs {
+			break
+		}
+		if m := readManifest(repoRoot, joinPath(d, "package.json")); m != nil {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 func readSmall(path string) ([]byte, error) {

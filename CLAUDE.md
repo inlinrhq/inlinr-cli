@@ -84,6 +84,12 @@ inlinr sync-deps [--dir <folder>] [--remote <url>] [--force] [--dry-run]
 - It asks `GET /api/v1/deps/status` first and sends nothing unless the answer
   is `wanted`. A project not followed is never read.
 - Default branch only (`origin/HEAD`, else main/master).
+- Which package.json: the root one, its workspace packages, or, with no
+  workspace, the projects kept side by side (each top-level folder and each
+  one inside `apps/`, `packages/`, `services/`, `projects/`, `sites/`,
+  `libs/`, 20 at most, folders of code such as `src` skipped), each with
+  its own lockfile. Same rule as the server's GitHub read
+  (`src/lib/deps/github-manifest.ts` in inlinr-web).
 - What leaves the machine: the dependency fields of each package.json (name,
   version, the four dependency blocks, workspaces, catalogs), the pnpm
   workspace file, and one installed version per direct dependency, read from

@@ -261,3 +261,37 @@ func TestDueAndDefer(t *testing.T) {
 		t.Fatal("not due after its time")
 	}
 }
+
+func TestCollectSeparateProjects(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"dependencies":{"react":"^19.0.0"}}`)
+	write(t, root, "api/package.json", `{"dependencies":{"hono":"^4.0.0"}}`)
+	write(t, root, "api/package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/hono":{"version":"4.6.1"}}}`)
+	write(t, root, "services/mailer/package.json", `{"name":"mailer"}`)
+	write(t, root, "src/package.json", `{"name":"not-a-project"}`)
+	write(t, root, ".github/package.json", `{"name":"hidden"}`)
+	up, ok := Collect(root)
+	if !ok {
+		t.Fatal("no manifest found")
+	}
+	want := []string{"package.json", "api/package.json", "services/mailer/package.json"}
+	if !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+	if up.Installed["api/package.json"]["hono"] != "4.6.1" {
+		t.Fatalf("installed %v", up.Installed)
+	}
+}
+
+func TestCollectSeparateProjectsWithoutRoot(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "web/package.json", `{"name":"web"}`)
+	write(t, root, "worker/package.json", `{"name":"worker"}`)
+	up, ok := Collect(root)
+	if !ok || up.RootPath != "web/package.json" {
+		t.Fatalf("root %q", up.RootPath)
+	}
+	if !reflect.DeepEqual(paths(up), []string{"web/package.json", "worker/package.json"}) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
