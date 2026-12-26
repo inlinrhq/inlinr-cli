@@ -14,6 +14,7 @@ package deps
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -178,6 +179,26 @@ var projectContainers = map[string]bool{
 // MaxSeparateDirs matches the server's ceiling on folders tried.
 const MaxSeparateDirs = 20
 
+// maxListedDirs matches the server's ceiling on container folders listed.
+const maxListedDirs = 10
+
+// trackedManifests is the set of package.json files git tracks one or two
+// folders down, or nil when git cannot say (not a repository, no git).
+func trackedManifests(repoRoot string) map[string]bool {
+	out, err := exec.Command("git", "-C", repoRoot, "ls-files", "-z", "--",
+		":(glob)*/package.json", ":(glob)*/*/package.json").Output()
+	if err != nil {
+		return nil
+	}
+	set := map[string]bool{}
+	for _, p := range strings.Split(string(out), "\x00") {
+		if p != "" {
+			set[p] = true
+		}
+	}
+	return set
+}
+
 // separateManifests reads the package.json of each top-level folder, and of
 // each folder inside the usual containers, leaving rootPath out.
 func separateManifests(repoRoot, rootPath string) []*manifest {
@@ -186,6 +207,7 @@ func separateManifests(repoRoot, rootPath string) []*manifest {
 			!notAProject[strings.ToLower(name)]
 	}
 	var dirs []string
+	listed := 0
 	entries, err := os.ReadDir(repoRoot)
 	if err != nil {
 		return nil
@@ -196,6 +218,9 @@ func separateManifests(repoRoot, rootPath string) []*manifest {
 		}
 		if !projectContainers[strings.ToLower(e.Name())] {
 			dirs = append(dirs, e.Name())
+			continue
+		}
+		if listed++; listed > maxListedDirs {
 			continue
 		}
 		children, err := os.ReadDir(filepath.Join(repoRoot, e.Name()))
@@ -210,10 +235,20 @@ func separateManifests(repoRoot, rootPath string) []*manifest {
 	}
 	sort.Strings(dirs)
 	rootDir := dirOf(rootPath)
+	tracked := trackedManifests(repoRoot)
 	var out []*manifest
 	tried := 0
 	for _, d := range dirs {
 		if rootPath != "" && d == rootDir {
+			continue
+		}
+		// Only what the repository holds, as the server reads it on GitHub:
+		// never another clone, a submodule or an ignored folder that happens
+		// to sit in the working copy.
+		if _, err := os.Stat(filepath.Join(repoRoot, filepath.FromSlash(d), ".git")); err == nil {
+			continue
+		}
+		if tracked != nil && !tracked[joinPath(d, "package.json")] {
 			continue
 		}
 		if tried++; tried > MaxSeparateDirs {

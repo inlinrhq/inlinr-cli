@@ -87,8 +87,9 @@ inlinr sync-deps [--dir <folder>] [--remote <url>] [--force] [--dry-run]
 - Which package.json: the root one, its workspace packages, or, with no
   workspace, the projects kept side by side (each top-level folder and each
   one inside `apps/`, `packages/`, `services/`, `projects/`, `sites/`,
-  `libs/`, 20 at most, folders of code such as `src` skipped), each with
-  its own lockfile. Same rule as the server's GitHub read
+  `libs/`, 20 at most, folders of code such as `src` skipped; a
+  package.json git does not track, or one inside another clone, never),
+  each with its own lockfile. Same rule as the server's GitHub read
   (`src/lib/deps/github-manifest.ts` in inlinr-web).
 - What leaves the machine: the dependency fields of each package.json (name,
   version, the four dependency blocks, workspaces, catalogs), the pnpm

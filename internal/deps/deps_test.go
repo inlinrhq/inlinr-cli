@@ -3,6 +3,7 @@ package deps
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -292,6 +293,67 @@ func TestCollectSeparateProjectsWithoutRoot(t *testing.T) {
 		t.Fatalf("root %q", up.RootPath)
 	}
 	if !reflect.DeepEqual(paths(up), []string{"web/package.json", "worker/package.json"}) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectSeparateSkipsOtherClonesAndUntracked(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"name":"app"}`)
+	write(t, root, "api/package.json", `{"name":"api"}`)
+	write(t, root, "other-client/package.json", `{"name":"someone-else"}`)
+	write(t, root, "other-client/.git/HEAD", "ref: refs/heads/main\n")
+	write(t, root, "tmp/package.json", `{"name":"scratch"}`)
+	if _, err := exec.LookPath("git"); err == nil {
+		for _, args := range [][]string{{"init", "-q"}, {"add", "package.json", "api/package.json"}} {
+			cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %s", args, out)
+			}
+		}
+	}
+	up, _ := Collect(root)
+	want := []string{"package.json", "api/package.json"}
+	if _, err := exec.LookPath("git"); err != nil {
+		// Without git only the other clone is left out.
+		want = []string{"package.json", "api/package.json", "tmp/package.json"}
+	}
+	if !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectSeparateEdges(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"dependencies":{"hono":"^1.0.0"}}`)
+	write(t, root, "package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/hono":{"version":"1.0.0"}}}`)
+	write(t, root, "api/package.json", `{"dependencies":{"hono":"^4.0.0"}}`)
+	write(t, root, "SRC/package.json", `{"name":"code"}`)
+	write(t, root, "_old/package.json", `{"name":"old"}`)
+	for i := 0; i < 25; i++ {
+		write(t, root, "services/s"+string(rune('a'+i))+"/package.json", `{"name":"s"}`)
+	}
+	up, _ := Collect(root)
+	if len(up.Manifests) != 1+MaxSeparateDirs {
+		t.Fatalf("got %d manifests", len(up.Manifests))
+	}
+	for _, p := range paths(up) {
+		if strings.HasPrefix(p, "SRC/") || strings.HasPrefix(p, "_old/") {
+			t.Fatalf("read %s", p)
+		}
+	}
+	if _, ok := up.Installed["api/package.json"]; ok {
+		t.Fatalf("root lockfile applied to a separate project: %v", up.Installed["api/package.json"])
+	}
+}
+
+func TestCollectNoSeparateWithWorkspace(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"workspaces":["apps/*"]}`)
+	write(t, root, "apps/web/package.json", `{"name":"web"}`)
+	write(t, root, "tools/package.json", `{"name":"tools"}`)
+	up, _ := Collect(root)
+	if !reflect.DeepEqual(paths(up), []string{"package.json", "apps/web/package.json"}) {
 		t.Fatalf("got %v", paths(up))
 	}
 }
