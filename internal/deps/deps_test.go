@@ -2,6 +2,7 @@ package deps
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -272,6 +273,7 @@ func TestCollectSeparateProjects(t *testing.T) {
 	write(t, root, "services/mailer/package.json", `{"name":"mailer"}`)
 	write(t, root, "src/package.json", `{"name":"not-a-project"}`)
 	write(t, root, ".github/package.json", `{"name":"hidden"}`)
+	gitAdd(t, root, ".")
 	up, ok := Collect(root)
 	if !ok {
 		t.Fatal("no manifest found")
@@ -289,6 +291,7 @@ func TestCollectSeparateProjectsWithoutRoot(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "web/package.json", `{"name":"web"}`)
 	write(t, root, "worker/package.json", `{"name":"worker"}`)
+	gitAdd(t, root, ".")
 	up, ok := Collect(root)
 	if !ok || up.RootPath != "web/package.json" {
 		t.Fatalf("root %q", up.RootPath)
@@ -305,21 +308,75 @@ func TestCollectSeparateSkipsOtherClonesAndUntracked(t *testing.T) {
 	write(t, root, "other-client/package.json", `{"name":"someone-else"}`)
 	write(t, root, "other-client/.git/HEAD", "ref: refs/heads/main\n")
 	write(t, root, "tmp/package.json", `{"name":"scratch"}`)
-	if _, err := exec.LookPath("git"); err == nil {
-		for _, args := range [][]string{{"init", "-q"}, {"add", "package.json", "api/package.json"}} {
-			cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("git %v: %s", args, out)
-			}
-		}
-	}
+	gitAdd(t, root, "package.json", "api/package.json")
 	up, _ := Collect(root)
-	want := []string{"package.json", "api/package.json"}
-	if _, err := exec.LookPath("git"); err != nil {
-		// Without git only the other clone is left out.
-		want = []string{"package.json", "api/package.json", "tmp/package.json"}
+	if want := []string{"package.json", "api/package.json"}; !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
 	}
-	if !reflect.DeepEqual(paths(up), want) {
+}
+
+func TestCollectSeparateNeedsGit(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"name":"app"}`)
+	write(t, root, "private-notes/package.json", `{"name":"notes"}`)
+	// Not a repository: git cannot say what it holds, so nothing beside
+	// the root is read.
+	up, _ := Collect(root)
+	if want := []string{"package.json"}; !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+	if err := os.Remove(filepath.Join(root, "package.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Collect(root); ok {
+		t.Fatal("read a side-by-side project without git")
+	}
+}
+
+func TestCollectFallbackWorkspaceIsTracked(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "web/package.json", `{"workspaces":["*"]}`)
+	write(t, root, "web/ui/package.json", `{"name":"ui"}`)
+	write(t, root, "web/untracked/package.json", `{"name":"untracked"}`)
+	write(t, root, "web/clone/package.json", `{"name":"clone"}`)
+	write(t, root, "web/clone/.git/HEAD", "ref: refs/heads/main\n")
+	gitAdd(t, root, "web/package.json", "web/ui/package.json")
+	up, _ := Collect(root)
+	if want := []string{"web/package.json", "web/ui/package.json"}; !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectStaysUnderTheServersCeiling(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "web/package.json", `{"workspaces":["packages/*"]}`)
+	for i := 0; i < MaxWorkspaceManifests; i++ {
+		write(t, root, fmt.Sprintf("web/packages/p%02d/package.json", i), `{"name":"p"}`)
+	}
+	for i := 0; i < 25; i++ {
+		write(t, root, fmt.Sprintf("w%02d/package.json", i), `{"name":"w"}`)
+	}
+	gitAdd(t, root, ".")
+	up, _ := Collect(root)
+	if len(up.Manifests)+1 > MaxManifests {
+		t.Fatalf("%d manifests, the server takes %d", len(up.Manifests)+1, MaxManifests)
+	}
+}
+
+func TestCollectRefusesALinkedManifest(t *testing.T) {
+	outside := t.TempDir()
+	write(t, outside, "secret.json", `{"name":"SECRET-OUTSIDE"}`)
+	root := t.TempDir()
+	write(t, root, "package.json", `{"name":"app"}`)
+	if err := os.MkdirAll(filepath.Join(root, "evil"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "secret.json"), filepath.Join(root, "evil", "package.json")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	gitAdd(t, root, ".")
+	up, _ := Collect(root)
+	if want := []string{"package.json"}; !reflect.DeepEqual(paths(up), want) {
 		t.Fatalf("got %v", paths(up))
 	}
 }
@@ -334,6 +391,7 @@ func TestCollectSeparateEdges(t *testing.T) {
 	for i := 0; i < 25; i++ {
 		write(t, root, "services/s"+string(rune('a'+i))+"/package.json", `{"name":"s"}`)
 	}
+	gitAdd(t, root, ".")
 	up, _ := Collect(root)
 	if len(up.Manifests) != 1+MaxSeparateDirs {
 		t.Fatalf("got %d manifests", len(up.Manifests))
@@ -363,6 +421,7 @@ func TestCollectReadsSideBySideBesideAnApp(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "package.json", `{"dependencies":{"next":"^16.0.0"}}`)
 	write(t, root, "server/package.json", `{"dependencies":{"hono":"^4.0.0"}}`)
+	gitAdd(t, root, ".")
 	up, _ := Collect(root)
 	if !reflect.DeepEqual(paths(up), []string{"package.json", "server/package.json"}) {
 		t.Fatalf("got %v", paths(up))
@@ -374,9 +433,25 @@ func TestCollectFallbackRootReadsItsWorkspace(t *testing.T) {
 	write(t, root, "web/package.json", `{"workspaces":["packages/*"]}`)
 	write(t, root, "web/packages/ui/package.json", `{"name":"ui"}`)
 	write(t, root, "worker/package.json", `{"dependencies":{"zod":"^3.0.0"}}`)
+	gitAdd(t, root, ".")
 	up, _ := Collect(root)
 	want := []string{"web/package.json", "web/packages/ui/package.json", "worker/package.json"}
 	if up.RootPath != "web/package.json" || !reflect.DeepEqual(paths(up), want) {
 		t.Fatalf("root %q, got %v", up.RootPath, paths(up))
+	}
+}
+
+// gitAdd makes root a repository tracking the given paths. Side-by-side
+// projects are read only where git says what the repository holds.
+func gitAdd(t *testing.T, root string, files ...string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	for _, args := range [][]string{{"init", "-q"}, append([]string{"add"}, files...)} {
+		cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
 	}
 }

@@ -80,15 +80,12 @@ func runSyncDeps(args []string) error {
 		return nil
 	}
 
-	upload, ok := deps.Collect(root)
-	if !ok {
-		_ = deps.Defer(home, remote, now.Add(24*time.Hour))
-		say("no package.json found")
-		return nil
-	}
-	upload.ProjectGitRemote = remote
-
 	if *dryRun {
+		upload, ok := deps.Collect(root)
+		if !ok {
+			say("no package.json found")
+			return nil
+		}
 		installed := 0
 		for _, m := range upload.Installed {
 			installed += len(m)
@@ -129,6 +126,14 @@ func runSyncDeps(args []string) error {
 		say("dependency tracking is off for this project on inlinr, nothing sent")
 		return nil
 	}
+	// Read only now: a project its owner does not follow is never read.
+	upload, ok := deps.Collect(root)
+	if !ok {
+		_ = deps.Defer(home, remote, now.Add(24*time.Hour))
+		say("no package.json found")
+		return nil
+	}
+	upload.ProjectGitRemote = remote
 	if err := client.SendManifests(ctx, upload); err != nil {
 		return fmt.Errorf("send manifests: %w", err)
 	}

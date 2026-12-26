@@ -12,12 +12,14 @@
 package deps
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 // RootCandidates is where a repository's manifest is looked for, in order.
@@ -34,6 +36,10 @@ var RootCandidates = []string{
 
 // MaxWorkspaceManifests matches the server's ceiling.
 const MaxWorkspaceManifests = 60
+
+// MaxManifests is the server's ceiling on manifests in one upload, the root
+// included (MAX_UPLOADED_MANIFESTS in inlinr-web's src/lib/deps/upload.ts).
+const MaxManifests = 61
 
 // maxFileBytes skips anything too large to be a hand-written manifest.
 const maxFileBytes = 256 * 1024
@@ -108,7 +114,21 @@ func Collect(repoRoot string) (Upload, bool) {
 
 	manifests := []*manifest{root}
 	inWorkspace := map[string]bool{}
-	for _, dir := range expandWorkspaces(repoRoot, base, patterns) {
+	dirs := expandWorkspaces(repoRoot, base, patterns)
+	// A root found in a subfolder was chosen by the side-by-side read, which
+	// only trusts what git tracks: its workspace is held to the same rule.
+	var held map[string]bool
+	if fallback != nil && len(dirs) > 0 {
+		specs := make([]string, len(dirs))
+		for i, d := range dirs {
+			specs[i] = ":(literal)" + joinPath(d, "package.json")
+		}
+		held, _ = trackedFiles(repoRoot, specs...)
+	}
+	for _, dir := range dirs {
+		if fallback != nil && (!held[joinPath(dir, "package.json")] || inOtherClone(repoRoot, dir)) {
+			continue
+		}
 		if m := readManifest(repoRoot, joinPath(dir, "package.json")); m != nil {
 			manifests = append(manifests, m)
 			inWorkspace[m.path] = true
@@ -132,7 +152,15 @@ func Collect(repoRoot string) (Upload, bool) {
 		}
 		separate = append(separate, m)
 	}
+	// The server refuses a body past its ceiling whole: the side-by-side
+	// projects give way first, the workspace next.
+	if room := MaxManifests - len(manifests); len(separate) > room {
+		separate = separate[:max(room, 0)]
+	}
 	manifests = append(manifests, separate...)
+	if len(manifests) > MaxManifests {
+		manifests = manifests[:MaxManifests]
+	}
 	return upload(repoRoot, root, manifests[1:], pnpmText, separate), true
 }
 
@@ -199,13 +227,20 @@ const MaxSeparateDirs = 20
 // maxListedDirs matches the server's ceiling on container folders listed.
 const maxListedDirs = 10
 
-// trackedManifests is the set of package.json files git tracks one or two
-// folders down, or nil when git cannot say (not a repository, no git).
-func trackedManifests(repoRoot string) map[string]bool {
-	out, err := exec.Command("git", "-C", repoRoot, "ls-files", "-z", "--",
-		":(glob)*/package.json", ":(glob)*/*/package.json").Output()
+// trackedFiles is the set of files git tracks among those the pathspecs
+// name, and false when git cannot say (not a repository, no git, a folder
+// git refuses as unsafe). A caller that cannot know what the repository
+// holds reads nothing more: an untracked or ignored package.json, and the
+// folder name in its path, never leave the machine.
+func trackedFiles(repoRoot string, pathspecs ...string) (map[string]bool, bool) {
+	args := append([]string{"-C", repoRoot, "ls-files", "-z", "--"}, pathspecs...)
+	// A git that hangs (a network drive) would leave this detached process
+	// behind: past a few seconds, the repository is as unknown as without git.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", args...).Output()
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	set := map[string]bool{}
 	for _, p := range strings.Split(string(out), "\x00") {
@@ -213,7 +248,14 @@ func trackedManifests(repoRoot string) map[string]bool {
 			set[p] = true
 		}
 	}
-	return set
+	return set, true
+}
+
+// inOtherClone reports whether a folder of the working copy is a clone or
+// a submodule of its own, which the repository does not hold.
+func inOtherClone(repoRoot, dir string) bool {
+	_, err := os.Stat(filepath.Join(repoRoot, filepath.FromSlash(dir), ".git"))
+	return err == nil
 }
 
 // separateManifests reads the package.json of each top-level folder, and of
@@ -252,7 +294,11 @@ func separateManifests(repoRoot, rootPath string) []*manifest {
 	}
 	sort.Strings(dirs)
 	rootDir := dirOf(rootPath)
-	tracked := trackedManifests(repoRoot)
+	tracked, known := trackedFiles(repoRoot,
+		":(glob)*/package.json", ":(glob)*/*/package.json")
+	if !known {
+		return nil
+	}
 	var out []*manifest
 	tried := 0
 	for _, d := range dirs {
@@ -262,10 +308,7 @@ func separateManifests(repoRoot, rootPath string) []*manifest {
 		// Only what the repository holds, as the server reads it on GitHub:
 		// never another clone, a submodule or an ignored folder that happens
 		// to sit in the working copy.
-		if _, err := os.Stat(filepath.Join(repoRoot, filepath.FromSlash(d), ".git")); err == nil {
-			continue
-		}
-		if tracked != nil && !tracked[joinPath(d, "package.json")] {
+		if inOtherClone(repoRoot, d) || !tracked[joinPath(d, "package.json")] {
 			continue
 		}
 		if tried++; tried > MaxSeparateDirs {
@@ -283,11 +326,13 @@ func readSmall(path string) ([]byte, error) {
 }
 
 func readSized(path string, max int64) ([]byte, error) {
-	info, err := os.Stat(path)
+	// Lstat: a package.json committed as a link could point anywhere on the
+	// machine, outside the repository.
+	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
 	}
-	if info.IsDir() || info.Size() > max {
+	if !info.Mode().IsRegular() || info.Size() > max {
 		return nil, os.ErrInvalid
 	}
 	return os.ReadFile(path)
