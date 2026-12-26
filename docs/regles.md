@@ -80,7 +80,7 @@ hors le numéro de PR que le squash ajoute ; il devient le commit sur `main`.
 Corps : [.github/pull_request_template.md](../.github/pull_request_template.md).
 Verification dit ce qui a tourné, ce que ça a donné et ce que les relectures
 ont changé. Deployment dit « none », ou la release : le numéro de `VERSION` et
-l'ordre avec les autres dépôts. Le corps s'écrit avec `update_diff` du connecteur Linear : `gh api` remet le pied d'attribution (`socle:traps`).
+l'ordre avec les autres dépôts. Le corps s'écrit avec `UpdatePullRequest` du connecteur Linear : `gh api` remet le pied d'attribution (`socle:traps`).
 
 `main` est protégée là où un merge livre : PR obligatoire, squash seul,
 contrôle de CI requis (modèle : `.github/rulesets/main.json` de Koleko).
@@ -132,8 +132,8 @@ test sauté).
   phrase de plus dans le CLAUDE.md.
 - Un paquet par sujet dans `internal/`, un fichier par commande dans
   `cmd/inlinr/`.
-- Dépendances à leur dernière version stable, vérifiées une fois par mois et
-  tout de suite pour une faille (`govulncheck` en CI). Pas de bot de mise à jour.
+- Dépendances : la règle est commune (`socle:rules`, qualité,
+  « Dependencies ») ; `govulncheck` tourne aussi en CI.
   La passe se fait depuis inlinr-web, avec sa skill `deps`
   (`.claude/skills/deps`, section « The plugins ») : ce dépôt n'en a pas de
   copie (tranché le 02/12, Thibault peut le rouvrir).
