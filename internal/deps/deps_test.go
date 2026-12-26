@@ -359,12 +359,12 @@ func TestCollectNoSeparateWithWorkspace(t *testing.T) {
 	}
 }
 
-func TestCollectPlainRepositoryReadsNoFolder(t *testing.T) {
+func TestCollectReadsSideBySideBesideAnApp(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "package.json", `{"dependencies":{"next":"^16.0.0"}}`)
-	write(t, root, "docs/package.json", `{"name":"docs"}`)
+	write(t, root, "server/package.json", `{"dependencies":{"hono":"^4.0.0"}}`)
 	up, _ := Collect(root)
-	if !reflect.DeepEqual(paths(up), []string{"package.json"}) {
+	if !reflect.DeepEqual(paths(up), []string{"package.json", "server/package.json"}) {
 		t.Fatalf("got %v", paths(up))
 	}
 }

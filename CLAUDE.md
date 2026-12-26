@@ -85,9 +85,8 @@ inlinr sync-deps [--dir <folder>] [--remote <url>] [--force] [--dry-run]
   is `wanted`. A project not followed is never read.
 - Default branch only (`origin/HEAD`, else main/master).
 - Which package.json: the root one, its workspace packages, and the
-  projects kept side by side when the root sits in a subfolder, has no
-  production dependency and no workspace, or is missing (each top-level
-  folder and each
+  projects kept side by side when no workspace is declared, the root sits
+  in a subfolder or is missing (each top-level folder and each
   one inside `apps/`, `packages/`, `services/`, `projects/`, `sites/`,
   `libs/`, 20 at most, folders of code such as `src` skipped; a
   package.json git does not track, or one inside another clone, never),

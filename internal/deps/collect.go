@@ -115,14 +115,14 @@ func Collect(repoRoot string) (Upload, bool) {
 		}
 	}
 
-	// Projects side by side only where the repository's shape says there
-	// may be some, as the server's GitHub read: a root in a subfolder, a
-	// root of tooling (no production dependency, no workspace), or none.
+	// Projects side by side whenever no workspace is declared, or the root
+	// sits in a subfolder: reading the working copy costs nothing, as the
+	// server's GitHub read does on the owner's own token.
 	var candidates []*manifest
 	switch {
 	case fallback != nil:
 		candidates = fallback[1:]
-	case base != "" || (len(patterns) == 0 && !hasProdDependencies(root)):
+	case base != "" || len(patterns) == 0:
 		candidates = separateManifests(repoRoot, root.path)
 	}
 	var separate []*manifest
@@ -134,12 +134,6 @@ func Collect(repoRoot string) (Upload, bool) {
 	}
 	manifests = append(manifests, separate...)
 	return upload(repoRoot, root, manifests[1:], pnpmText, separate), true
-}
-
-// hasProdDependencies: the manifest's `dependencies` block names a package.
-func hasProdDependencies(m *manifest) bool {
-	var deps map[string]any
-	return json.Unmarshal(m.raw["dependencies"], &deps) == nil && len(deps) > 0
 }
 
 // upload builds the body: the root first, then the others, with the
