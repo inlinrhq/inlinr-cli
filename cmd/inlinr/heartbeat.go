@@ -13,6 +13,7 @@ import (
 
 	"github.com/inlinrhq/inlinr-cli/internal/api"
 	"github.com/inlinrhq/inlinr-cli/internal/config"
+	"github.com/inlinrhq/inlinr-cli/internal/gitctx"
 	"github.com/inlinrhq/inlinr-cli/internal/heartbeat"
 	"github.com/inlinrhq/inlinr-cli/internal/queue"
 	"github.com/inlinrhq/inlinr-cli/internal/report"
@@ -62,6 +63,8 @@ func runHeartbeat(args []string) error {
 	}
 	defer closeLog()
 
+	// Before anything keeps or sends it: the queue, the dependency check.
+	*projectRemote = gitctx.WithoutCredentials(*projectRemote)
 	folder := projectName(*projectRemote, *project)
 	if *projectRemote == "" && folder == "" {
 		return errors.New("--project-git-remote or --project is required")
@@ -221,6 +224,7 @@ func enqueueFromStdin(ctx context.Context, q *queue.Queue, rateLimit int, cfg co
 	}
 	for _, h := range beats {
 		warnUnknownAITool(&h)
+		h.ProjectGitRemote = gitctx.WithoutCredentials(h.ProjectGitRemote)
 		if err := enqueue(ctx, q, h, rateLimit, cfg); err != nil {
 			return err
 		}

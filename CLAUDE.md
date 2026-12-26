@@ -61,7 +61,7 @@ internal/
   api/                   # HTTP client for the ingest endpoint
   heartbeat/             # wire struct (snake_case JSON)
   queue/                 # SQLite-backed FIFO
-  gitctx/                # remote + branch from .git (worktree-aware)
+  gitctx/                # remote (without its user or token) + branch from .git (worktree-aware)
   commits/               # git log reader for sync-commits
   deps/                  # manifest + lockfile reader for sync-deps
   mcp/                   # MCP protocol (JSON-RPC over stdio) + tools

@@ -56,7 +56,7 @@ func runSyncDeps(args []string) error {
 		return nil
 	}
 	git := gitctx.Resolve(root)
-	remote := *remoteFlag
+	remote := gitctx.WithoutCredentials(*remoteFlag)
 	if remote == "" {
 		remote = git.Remote
 	}
