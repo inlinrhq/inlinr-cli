@@ -167,7 +167,19 @@ inlinr --version
 ```
 
 `sync-deps` feeds [dependency tracking](https://inlinr.com/dependencies) for a
-private repository, or one not on GitHub.
+private repository, or one not on GitHub. `inlinr heartbeat` runs it at most
+once a day per repository; it reads nothing unless the project is followed
+on inlinr.com, and only on the default branch. It reads the root
+`package.json`, the packages its workspace declares, and, when no workspace
+is declared or the root sits in a subfolder, the `package.json` of projects
+kept side by side in top-level
+folders (or inside `apps/`, `packages/`, `services/`…), only those git
+tracks. What leaves the machine: each `package.json`'s path (its folder
+names) and its name, version, dependency blocks, workspaces and catalogs,
+the pnpm workspace file, and one installed version per direct dependency
+from the lockfile beside it. Never scripts, never source code. Files are
+read from the working copy, uncommitted edits included. `--dry-run` lists
+what would be sent; `deps_sync = false` under `[behavior]` turns it off.
 
 ### In an AI assistant (MCP)
 

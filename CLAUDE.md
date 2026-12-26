@@ -82,9 +82,24 @@ inlinr sync-deps [--dir <folder>] [--remote <url>] [--force] [--dry-run]
   repository is due: at most once a day per remote, one small file read
   otherwise. `deps_sync = false` under `[behavior]` turns it off.
 - It asks `GET /api/v1/deps/status` first and sends nothing unless the answer
-  is `wanted`. A project not followed is never read.
+  is `wanted`, and reads the repository only then. A project not followed
+  is never read (`--dry-run` reads without asking). Files come from the
+  working copy, uncommitted edits included.
 - Default branch only (`origin/HEAD`, else main/master).
-- What leaves the machine: the dependency fields of each package.json (name,
+- Which package.json: the root one, its workspace packages, and the
+  projects kept side by side when no workspace is declared, the root sits
+  in a subfolder or is missing (each top-level folder and each
+  one inside `apps/`, `packages/`, `services/`, `projects/`, `sites/`,
+  `libs/`, 20 at most, folders of code such as `src` skipped; a
+  package.json git does not track, one inside another clone, or one a link
+  leads out of the repository,
+  never; nothing beside the root when git cannot say what it tracks, and
+  a fallback root's workspace held to the same rule), 61 manifests at
+  most (the server's ceiling),
+  each with its own lockfile. Same rule as the server's GitHub read
+  (`src/lib/deps/github-manifest.ts` in inlinr-web).
+- What leaves the machine: each package.json's path (its folder names) and
+  the dependency fields of each package.json (name,
   version, the four dependency blocks, workspaces, catalogs), the pnpm
   workspace file, and one installed version per direct dependency, read from
   pnpm-lock.yaml, package-lock.json, bun.lock or yarn.lock. Never scripts,

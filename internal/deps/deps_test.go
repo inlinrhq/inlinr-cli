@@ -2,7 +2,9 @@ package deps
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -259,5 +261,219 @@ func TestDueAndDefer(t *testing.T) {
 	}
 	if !Due(home, "r", now.Add(2*time.Hour)) {
 		t.Fatal("not due after its time")
+	}
+}
+
+func TestCollectSeparateProjects(t *testing.T) {
+	root := t.TempDir()
+	// A root of tooling only: the projects are in the folders.
+	write(t, root, "package.json", `{"devDependencies":{"prettier":"^3.0.0"}}`)
+	write(t, root, "api/package.json", `{"dependencies":{"hono":"^4.0.0"}}`)
+	write(t, root, "api/package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/hono":{"version":"4.6.1"}}}`)
+	write(t, root, "services/mailer/package.json", `{"name":"mailer"}`)
+	write(t, root, "src/package.json", `{"name":"not-a-project"}`)
+	write(t, root, ".github/package.json", `{"name":"hidden"}`)
+	gitAdd(t, root, ".")
+	up, ok := Collect(root)
+	if !ok {
+		t.Fatal("no manifest found")
+	}
+	want := []string{"package.json", "api/package.json", "services/mailer/package.json"}
+	if !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+	if up.Installed["api/package.json"]["hono"] != "4.6.1" {
+		t.Fatalf("installed %v", up.Installed)
+	}
+}
+
+func TestCollectSeparateProjectsWithoutRoot(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "web/package.json", `{"name":"web"}`)
+	write(t, root, "worker/package.json", `{"name":"worker"}`)
+	gitAdd(t, root, ".")
+	up, ok := Collect(root)
+	if !ok || up.RootPath != "web/package.json" {
+		t.Fatalf("root %q", up.RootPath)
+	}
+	if !reflect.DeepEqual(paths(up), []string{"web/package.json", "worker/package.json"}) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectSeparateSkipsOtherClonesAndUntracked(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"name":"app"}`)
+	write(t, root, "api/package.json", `{"name":"api"}`)
+	write(t, root, "other-client/package.json", `{"name":"someone-else"}`)
+	write(t, root, "other-client/.git/HEAD", "ref: refs/heads/main\n")
+	write(t, root, "tmp/package.json", `{"name":"scratch"}`)
+	gitAdd(t, root, "package.json", "api/package.json")
+	up, _ := Collect(root)
+	if want := []string{"package.json", "api/package.json"}; !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectSeparateNeedsGit(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"name":"app"}`)
+	write(t, root, "private-notes/package.json", `{"name":"notes"}`)
+	// Not a repository: git cannot say what it holds, so nothing beside
+	// the root is read.
+	up, _ := Collect(root)
+	if want := []string{"package.json"}; !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+	if err := os.Remove(filepath.Join(root, "package.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Collect(root); ok {
+		t.Fatal("read a side-by-side project without git")
+	}
+}
+
+func TestCollectFallbackWorkspaceIsTracked(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "web/package.json", `{"workspaces":["*"]}`)
+	write(t, root, "web/ui/package.json", `{"name":"ui"}`)
+	write(t, root, "web/untracked/package.json", `{"name":"untracked"}`)
+	write(t, root, "web/clone/package.json", `{"name":"clone"}`)
+	write(t, root, "web/clone/.git/HEAD", "ref: refs/heads/main\n")
+	gitAdd(t, root, "web/package.json", "web/ui/package.json")
+	up, _ := Collect(root)
+	if want := []string{"web/package.json", "web/ui/package.json"}; !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectStaysUnderTheServersCeiling(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "web/package.json", `{"workspaces":["packages/*"]}`)
+	for i := 0; i < MaxWorkspaceManifests; i++ {
+		write(t, root, fmt.Sprintf("web/packages/p%02d/package.json", i), `{"name":"p"}`)
+	}
+	for i := 0; i < 25; i++ {
+		write(t, root, fmt.Sprintf("x%02d/package.json", i), `{"name":"w"}`)
+	}
+	gitAdd(t, root, ".")
+	up, _ := Collect(root)
+	if up.RootPath != "web/package.json" || len(up.Manifests) != MaxManifests {
+		t.Fatalf("root %q, %d manifests, the server takes %d", up.RootPath, len(up.Manifests), MaxManifests)
+	}
+}
+
+func TestCollectRefusesALinkedManifest(t *testing.T) {
+	outside := t.TempDir()
+	write(t, outside, "secret.json", `{"name":"SECRET-OUTSIDE"}`)
+	root := t.TempDir()
+	write(t, root, "package.json", `{"name":"app"}`)
+	if err := os.MkdirAll(filepath.Join(root, "evil"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "secret.json"), filepath.Join(root, "evil", "package.json")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	gitAdd(t, root, ".")
+	up, _ := Collect(root)
+	if want := []string{"package.json"}; !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectSeparateEdges(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"devDependencies":{"hono":"^1.0.0"}}`)
+	write(t, root, "package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/hono":{"version":"1.0.0"}}}`)
+	write(t, root, "api/package.json", `{"dependencies":{"hono":"^4.0.0"}}`)
+	write(t, root, "SRC/package.json", `{"name":"code"}`)
+	write(t, root, "_old/package.json", `{"name":"old"}`)
+	for i := 0; i < 25; i++ {
+		write(t, root, "services/s"+string(rune('a'+i))+"/package.json", `{"name":"s"}`)
+	}
+	gitAdd(t, root, ".")
+	up, _ := Collect(root)
+	if len(up.Manifests) != 1+MaxSeparateDirs {
+		t.Fatalf("got %d manifests", len(up.Manifests))
+	}
+	for _, p := range paths(up) {
+		if strings.HasPrefix(p, "SRC/") || strings.HasPrefix(p, "_old/") {
+			t.Fatalf("read %s", p)
+		}
+	}
+	if _, ok := up.Installed["api/package.json"]; ok {
+		t.Fatalf("root lockfile applied to a separate project: %v", up.Installed["api/package.json"])
+	}
+}
+
+func TestCollectNoSeparateWithWorkspace(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"workspaces":["apps/*"]}`)
+	write(t, root, "apps/web/package.json", `{"name":"web"}`)
+	write(t, root, "tools/package.json", `{"name":"tools"}`)
+	up, _ := Collect(root)
+	if !reflect.DeepEqual(paths(up), []string{"package.json", "apps/web/package.json"}) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectReadsSideBySideBesideAnApp(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "package.json", `{"dependencies":{"next":"^16.0.0"}}`)
+	write(t, root, "server/package.json", `{"dependencies":{"hono":"^4.0.0"}}`)
+	gitAdd(t, root, ".")
+	up, _ := Collect(root)
+	if !reflect.DeepEqual(paths(up), []string{"package.json", "server/package.json"}) {
+		t.Fatalf("got %v", paths(up))
+	}
+}
+
+func TestCollectFallbackRootReadsItsWorkspace(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "web/package.json", `{"workspaces":["packages/*"]}`)
+	write(t, root, "web/packages/ui/package.json", `{"name":"ui"}`)
+	write(t, root, "worker/package.json", `{"dependencies":{"zod":"^3.0.0"}}`)
+	gitAdd(t, root, ".")
+	up, _ := Collect(root)
+	want := []string{"web/package.json", "web/packages/ui/package.json", "worker/package.json"}
+	if up.RootPath != "web/package.json" || !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("root %q, got %v", up.RootPath, paths(up))
+	}
+}
+
+func TestCollectLinksStayInTheRepository(t *testing.T) {
+	outside := t.TempDir()
+	write(t, outside, "package.json", `{"name":"SECRET-OUTSIDE"}`)
+	root := t.TempDir()
+	write(t, root, "package.json", `{"workspaces":["packages/*"],"dependencies":{"hono":"^4.0.0"}}`)
+	write(t, root, "locks/package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/hono":{"version":"4.6.1"}}}`)
+	if err := os.MkdirAll(filepath.Join(root, "packages"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if os.Symlink(outside, filepath.Join(root, "packages", "evil")) != nil ||
+		os.Symlink(filepath.Join(root, "locks", "package-lock.json"), filepath.Join(root, "package-lock.json")) != nil {
+		t.Skip("no symlinks here")
+	}
+	up, _ := Collect(root)
+	if want := []string{"package.json"}; !reflect.DeepEqual(paths(up), want) {
+		t.Fatalf("got %v", paths(up))
+	}
+	if up.Installed["package.json"]["hono"] != "4.6.1" {
+		t.Fatalf("a lockfile linked inside the repository was not read: %v", up.Installed)
+	}
+}
+
+// gitAdd makes root a repository tracking the given paths. Side-by-side
+// projects are read only where git says what the repository holds.
+func gitAdd(t *testing.T, root string, files ...string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	for _, args := range [][]string{{"init", "-q"}, append([]string{"add"}, files...)} {
+		cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
 	}
 }
