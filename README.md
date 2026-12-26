@@ -247,7 +247,8 @@ later. `--for 30m` ends it by itself; otherwise `inlinr resume` does.
 `hide_file_names` keeps a file's extension (so the language is still known)
 and drops its name and folders; `hide_branch_names` sends no branch. A path or
 a branch often names a client. The project still comes from the git remote:
-rename it on inlinr.com if its name says too much.
+rename it on inlinr.com if its name says too much. A user or token written in
+the remote (`https://user:token@host/…`) is taken out and never sent.
 
 Queue at `~/.inlinr/queue.db`.
 

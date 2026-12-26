@@ -42,7 +42,7 @@ func Resolve(dir string) Context {
 		return Context{}
 	}
 	return Context{
-		Remote: readOriginURL(filepath.Join(commonDir(gitDir), "config")),
+		Remote: WithoutCredentials(readOriginURL(filepath.Join(commonDir(gitDir), "config"))),
 		Branch: readHeadBranch(filepath.Join(gitDir, "HEAD")),
 	}
 }
