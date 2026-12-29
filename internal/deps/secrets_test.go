@@ -41,8 +41,13 @@ func TestCollectKeepsNoSecret(t *testing.T) {
 func TestCleanEntry(t *testing.T) {
 	at := "https://me:" + fakeToken + "@h.dev/a"
 	for in, want := range map[string]string{
+		"github:me:" + fakeToken + "@acme/lib":                  "github:acme/lib",
+		"me:" + fakeToken + "@h.dev/a":                          "h.dev/a",
+		"//me:" + fakeToken + "@h.dev/a":                        "//h.dev/a",
+		"lib@https://h.dev/a?token=" + fakeToken + " react@^19": "lib@https://h.dev/a react@^19",
+		strings.Repeat("zod@^4,", 400) + "lib@" + at:            strings.Repeat("zod@^4,", 400) + "lib@https://h.dev/a",
 		"react@^19.0.0":                              "react@^19.0.0",
-		"react ^19.0.0, zod":                         "react ^19.0.0, zod",
+		"react ^19.0.0, zod":                         "react ^19.0.0,zod",
 		"@acme/ui@npm:ui@1.0.0":                      "@acme/ui@npm:ui@1.0.0",
 		"git+" + at:                                  "git+https://h.dev/a",
 		"lib@" + at + "\nreact@^19":                  "lib@https://h.dev/a\nreact@^19",

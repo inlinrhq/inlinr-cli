@@ -5,8 +5,9 @@ import (
 	"strings"
 )
 
-// maxRange: no real range is longer. A longer one is not sent.
-const maxRange = 2000
+// MaxRange bounds what WithoutRangeSecrets reads: no real range is longer, and
+// it returns nothing for one that is.
+const MaxRange = 2000
 
 var (
 	// `name:rest@x` in one of these is a specifier, never `user:password@host`.
@@ -15,8 +16,9 @@ var (
 	shortcutUser = regexp.MustCompile(`(?i)^((?:github|gitlab|bitbucket|gist):)[^/#]*@`)
 	// Schemes that need no user: one written there can only be a token.
 	noUser     = regexp.MustCompile(`(?i)(?:https?|ftps?|\bgit)$`)
-	rangeParam = regexp.MustCompile(`[?&;#][^?&;#=]*=[^?&;#]*`)
+	rangeParam = regexp.MustCompile(`[?&;#][^?&;#=]*=[^?&;#\s]*`)
 	secretName = regexp.MustCompile(`(?i)^pat$|token|secret|pass|pwd|auth|key|sig|jwt|cred`)
+	strayMark  = regexp.MustCompile(`[?#]+([#\s]|$)`)
 	// Tokens with a shape of their own, wherever they stand (a path, a tag).
 	knownToken  = regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{20,}|npm_[A-Za-z0-9]{30,}`)
 	dottedUser  = regexp.MustCompile(`^[^:]*\.`)
@@ -38,9 +40,10 @@ var escapes = map[string]string{"%3A": ":", "%2F": "/", "%40": "@", "%23": "#", 
 // URL-encoded, once per patch. When that one holds a secret, the range is
 // returned decoded.
 //
-// Not covered: a registry that puts a token of no known shape in the path.
+// Not covered: a token of no known shape in the path, or alone as the user of
+// an ssh address.
 func WithoutRangeSecrets(rng string) string {
-	if len(rng) > maxRange {
+	if len(rng) > MaxRange {
 		return ""
 	}
 	out := cleanRange(rng)
@@ -134,5 +137,5 @@ func withoutRangeParams(tail string) string {
 		return tail
 	}
 	kept = strings.NewReplacer("?&", "?", "?;", "?", "#&", "#", "#;", "#").Replace(kept)
-	return strings.TrimRight(strings.ReplaceAll(kept, "?#", "#"), "?#")
+	return strayMark.ReplaceAllString(kept, "$1")
 }

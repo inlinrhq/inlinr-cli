@@ -11,8 +11,9 @@ import (
 
 var (
 	jsonString = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
-	// `lib@^1.0.0`: the name, then the range.
-	named = regexp.MustCompile(`^(\s*@?[^@\s]+[@\s]+)(.+)$`)
+	// `lib@^1.0.0`: the name, then the range. No `:` in a name, so an address
+	// alone (`github:me:token@a/b`) is not one.
+	named = regexp.MustCompile(`^(\s*(?:@[\w.~-]+/)?[\w.~-]+(?:@|\s+))(.+)$`)
 )
 
 // CleanEntry returns what an assistant passes for a package (`lib@range`, an
@@ -20,18 +21,20 @@ var (
 // with no secret in its addresses.
 func CleanEntry(entry string) string {
 	if strings.HasPrefix(strings.TrimSpace(entry), "{") {
-		entry = string(CleanBlock([]byte(entry)))
+		return string(CleanBlock([]byte(entry)))
 	}
 	lines := strings.Split(entry, "\n")
 	for i, line := range lines {
 		// Before the commas: one can be part of a password.
-		if strings.Contains(line, "://") {
+		if strings.Contains(line, "://") && len(line) <= gitctx.MaxRange {
 			line = gitctx.WithoutRangeSecrets(line)
 		}
 		items := strings.Split(line, ",")
 		for j, item := range items {
-			if m := named.FindStringSubmatch(item); m != nil && !strings.Contains(item, "://") {
+			if m := named.FindStringSubmatch(item); m != nil {
 				items[j] = m[1] + gitctx.WithoutRangeSecrets(m[2])
+			} else {
+				items[j] = gitctx.WithoutRangeSecrets(item)
 			}
 		}
 		lines[i] = strings.Join(items, ",")
