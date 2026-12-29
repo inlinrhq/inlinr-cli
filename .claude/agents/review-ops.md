@@ -16,5 +16,8 @@ code, logs or the image); memory and CPU limits against the server's
 budget; new CI minutes or paid builds; personal data in the register and
 the privacy policy.
 
-Change no file. Return findings most severe first, each with file, line,
+Change no file. Never print the environment (`env`, `printenv`,
+`process.env`): it holds keys.
+
+Return findings most severe first, each with file, line,
 what goes wrong and whether it refuses the pull request.
