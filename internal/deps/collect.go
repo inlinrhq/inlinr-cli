@@ -5,8 +5,9 @@
 // private repository or one hosted anywhere but GitHub, can only be read
 // here, from files already on the machine: inlinr never asks GitHub for the
 // `repo` scope. What leaves the machine is the dependency fields of each
-// package.json, the pnpm workspace file when there is one, and one version
-// per direct dependency. Not the source, not the file tree, not the
+// package.json, the packages and catalogs of the pnpm workspace file when
+// there is one, and one version per direct dependency, with no secret written
+// in an address. Not the source, not the file tree, not the
 // transitive tree, and only for a project its owner chose to follow in the
 // dashboard (the server says so before anything is read; see sync-deps).
 package deps
@@ -107,7 +108,8 @@ func Collect(repoRoot string) (Upload, bool) {
 	var patterns []string
 	if data, err := readSmall(repoRoot, filepath.Join(repoRoot, filepath.FromSlash(joinPath(base, "pnpm-workspace.yaml")))); err == nil {
 		text := string(data)
-		pnpmText = &text
+		clean := cleanWorkspace(text)
+		pnpmText = &clean
 		patterns = append(patterns, pnpmPackages(text)...)
 	}
 	patterns = append(patterns, workspacePatterns(root.raw["workspaces"])...)
@@ -380,6 +382,10 @@ func readManifest(repoRoot, rel string) *manifest {
 				}
 			}
 		}
+	}
+	// deps keeps the ranges as written: the lockfile is searched with them.
+	for k, v := range kept {
+		kept[k] = CleanBlock(v)
 	}
 	return &manifest{path: rel, deps: deps, raw: kept}
 }

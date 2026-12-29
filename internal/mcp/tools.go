@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/inlinrhq/inlinr-cli/internal/deps"
 	"github.com/inlinrhq/inlinr-cli/internal/gitctx"
 )
 
@@ -371,6 +372,9 @@ func (t *Tools) logTime(ctx context.Context, args json.RawMessage) Result {
 // machine (no scripts, no name, no repository).
 var manifestBlocks = []string{"dependencies", "devDependencies", "peerDependencies", "optionalDependencies"}
 
+// `lib@^1.0.0`: the name, then the range.
+var namedPackage = regexp.MustCompile(`^(\s*@?[^@\s]+[@\s]+)(.+)$`)
+
 func (t *Tools) checkDependencies(ctx context.Context, args json.RawMessage) Result {
 	var a struct {
 		Path     string   `json:"path"`
@@ -380,6 +384,11 @@ func (t *Tools) checkDependencies(ctx context.Context, args json.RawMessage) Res
 		return failure("Bad arguments: %v", err)
 	}
 	if len(a.Packages) > 0 {
+		for i, p := range a.Packages {
+			if m := namedPackage.FindStringSubmatch(p); m != nil {
+				a.Packages[i] = m[1] + gitctx.WithoutRangeSecrets(m[2])
+			}
+		}
 		return t.answer(ctx, http.MethodPost, "/api/v1/check", nil, map[string]any{"packages": a.Packages})
 	}
 	path := a.Path
@@ -399,7 +408,7 @@ func (t *Tools) checkDependencies(ctx context.Context, args json.RawMessage) Res
 	body := map[string]json.RawMessage{}
 	for _, k := range manifestBlocks {
 		if v, ok := manifest[k]; ok {
-			body[k] = v
+			body[k] = deps.CleanBlock(v)
 		}
 	}
 	if len(body) == 0 {
