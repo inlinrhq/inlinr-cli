@@ -1,9 +1,5 @@
 # inlinr-cli
 
-> **Reprise de session** — sur le poste local, lis d'abord `../PROGRESS.md` (racine du
-> workspace, absent d'un clone seul) : il tient l'état du chantier en cours. Mets-le à jour
-> après chaque modification.
-
 > **Règles communes** : elles viennent avec le kit commun (plugin du compte
 > Claude de Thibault : `socle:rules`, `socle:traps`) ; ce qui est propre à ce
 > dépôt (releases, appels à inlinr.com, clés et relecture) est dans [docs/regles.md](docs/regles.md).

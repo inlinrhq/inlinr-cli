@@ -19,7 +19,8 @@ data in code or logs); cost (external calls, CI minutes, function time);
 the repository's rules (no issue id in code, no credit to an AI assistant,
 English in code and comments).
 
-Run what proves a finding when you can. Change no file.
+Run what proves a finding when you can. Change no file. Never print the
+environment (`env`, `printenv`, `process.env`): it holds keys.
 
 Return a list, most severe first: file and line, what goes wrong, the
 input or state that triggers it, and whether it refuses the pull request.
