@@ -10,7 +10,7 @@ var (
 	// `user:token@host.dev/a/b` or `user:token@host.dev:a/b`: no scheme.
 	bareSecret = regexp.MustCompile(`^[^/\\@:\s.]+:[^/\\@\s]+@([^/\\@:\s]+\.[^/\\@:\s]+[:/])`)
 	// `?private_token=…`, one parameter of a query with its separator.
-	secretParam = regexp.MustCompile(`(?i)[?&;](?:pat|[^=&;]*(?:token|secret|pass|pwd|auth|key|sig|jwt|cred)[^=&;]*)=[^&;]*`)
+	secretParam = regexp.MustCompile(`(?i)[?&;](?:pat|[^?=&;]*(?:token|secret|pass|pwd|auth|key|sig|jwt|cred)[^?=&;]*)=[^&;]*`)
 	// A colon followed by something other than a port, outside `[::1]`.
 	notAPort = regexp.MustCompile(`^[^\[\]:]*:[0-9]*[^0-9]`)
 	// Up to the last `@` that does not start a path segment.

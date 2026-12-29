@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/inlinrhq/inlinr-cli/internal/deps"
 	"github.com/inlinrhq/inlinr-cli/internal/gitctx"
 )
 
@@ -380,6 +381,9 @@ func (t *Tools) checkDependencies(ctx context.Context, args json.RawMessage) Res
 		return failure("Bad arguments: %v", err)
 	}
 	if len(a.Packages) > 0 {
+		for i, p := range a.Packages {
+			a.Packages[i] = deps.CleanEntry(p)
+		}
 		return t.answer(ctx, http.MethodPost, "/api/v1/check", nil, map[string]any{"packages": a.Packages})
 	}
 	path := a.Path
@@ -399,7 +403,7 @@ func (t *Tools) checkDependencies(ctx context.Context, args json.RawMessage) Res
 	body := map[string]json.RawMessage{}
 	for _, k := range manifestBlocks {
 		if v, ok := manifest[k]; ok {
-			body[k] = v
+			body[k] = deps.CleanBlock(v)
 		}
 	}
 	if len(body) == 0 {

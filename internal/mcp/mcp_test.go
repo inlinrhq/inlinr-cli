@@ -272,3 +272,24 @@ func TestAProjectRemoteLosesItsToken(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckKeepsNoSecret(t *testing.T) {
+	const url = "git+https://faketoken1@git.acme.dev/a/b.git#v1"
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"dependencies":{"lib":"`+url+`"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b := &fakeBackend{status: 200, reply: `{"summary":{}}`}
+	tools := &Tools{Backend: b, Dir: dir}
+	tools.Call(context.Background(), "check_dependencies", nil)
+	tools.Call(context.Background(), "check_dependencies", json.RawMessage(`{"packages":["lib@`+url+`","react@^19.0.0"]}`))
+	if len(b.calls) != 2 {
+		t.Fatalf("got %d calls", len(b.calls))
+	}
+	for _, c := range b.calls {
+		sent, _ := json.Marshal(c.body)
+		if strings.Contains(string(sent), "faketoken1") || !strings.Contains(string(sent), "git+https://git.acme.dev/a/b.git#v1") {
+			t.Errorf("sent %s", sent)
+		}
+	}
+}

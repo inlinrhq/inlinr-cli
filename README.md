@@ -176,8 +176,10 @@ kept side by side in top-level
 folders (or inside `apps/`, `packages/`, `services/`…), only those git
 tracks. What leaves the machine: each `package.json`'s path (its folder
 names) and its name, version, dependency blocks, workspaces and catalogs,
-the pnpm workspace file, and one installed version per direct dependency
-from the lockfile beside it. Never scripts, never source code. Files are
+the `packages` and catalogs of the pnpm workspace file, and one installed
+version per direct dependency from the lockfile beside it. The user, password
+or token that signs in to a dependency's address is taken out first. Never scripts, never
+source code. Files are
 read from the working copy, uncommitted edits included. `--dry-run` lists
 what would be sent; `deps_sync = false` under `[behavior]` turns it off.
 

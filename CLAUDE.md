@@ -100,10 +100,13 @@ inlinr sync-deps [--dir <folder>] [--remote <url>] [--force] [--dry-run]
   (`src/lib/deps/github-manifest.ts` in inlinr-web).
 - What leaves the machine: each package.json's path (its folder names) and
   the dependency fields of each package.json (name,
-  version, the four dependency blocks, workspaces, catalogs), the pnpm
-  workspace file, and one installed version per direct dependency, read from
-  pnpm-lock.yaml, package-lock.json, bun.lock or yarn.lock. Never scripts,
-  never the transitive tree.
+  version, the four dependency blocks, workspaces, catalogs), `packages`
+  and the catalogs of the pnpm workspace file, and one installed version per
+  direct dependency, read from pnpm-lock.yaml, package-lock.json, bun.lock
+  or yarn.lock. Never scripts, never the transitive tree. A dependency's
+  address goes without its user or token (`gitctx.WithoutRangeSecrets`, the
+  same rule and the same test table as inlinr-web's
+  `src/lib/deps/range-secrets.ts`); `check_dependencies` does the same.
 
 ### `inlinr mcp`
 
