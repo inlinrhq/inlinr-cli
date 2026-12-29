@@ -9,7 +9,35 @@ import (
 	"github.com/inlinrhq/inlinr-cli/internal/gitctx"
 )
 
-var jsonString = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+var (
+	jsonString = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+	// `lib@^1.0.0`: the name, then the range.
+	named = regexp.MustCompile(`^(\s*@?[^@\s]+[@\s]+)(.+)$`)
+)
+
+// CleanEntry returns what an assistant passes for a package (`lib@range`, an
+// address alone, several on lines or behind commas, a whole package.json)
+// with no secret in its addresses.
+func CleanEntry(entry string) string {
+	if strings.HasPrefix(strings.TrimSpace(entry), "{") {
+		entry = string(CleanBlock([]byte(entry)))
+	}
+	lines := strings.Split(entry, "\n")
+	for i, line := range lines {
+		// Before the commas: one can be part of a password.
+		if strings.Contains(line, "://") {
+			line = gitctx.WithoutRangeSecrets(line)
+		}
+		items := strings.Split(line, ",")
+		for j, item := range items {
+			if m := named.FindStringSubmatch(item); m != nil && !strings.Contains(item, "://") {
+				items[j] = m[1] + gitctx.WithoutRangeSecrets(m[2])
+			}
+		}
+		lines[i] = strings.Join(items, ",")
+	}
+	return strings.Join(lines, "\n")
+}
 
 // CleanBlock returns a block of a package.json with no secret in its
 // addresses. String by string, so the order of the keys stays as written.

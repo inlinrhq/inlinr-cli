@@ -372,9 +372,6 @@ func (t *Tools) logTime(ctx context.Context, args json.RawMessage) Result {
 // machine (no scripts, no name, no repository).
 var manifestBlocks = []string{"dependencies", "devDependencies", "peerDependencies", "optionalDependencies"}
 
-// `lib@^1.0.0`: the name, then the range.
-var namedPackage = regexp.MustCompile(`^(\s*@?[^@\s]+[@\s]+)(.+)$`)
-
 func (t *Tools) checkDependencies(ctx context.Context, args json.RawMessage) Result {
 	var a struct {
 		Path     string   `json:"path"`
@@ -385,9 +382,7 @@ func (t *Tools) checkDependencies(ctx context.Context, args json.RawMessage) Res
 	}
 	if len(a.Packages) > 0 {
 		for i, p := range a.Packages {
-			if m := namedPackage.FindStringSubmatch(p); m != nil {
-				a.Packages[i] = m[1] + gitctx.WithoutRangeSecrets(m[2])
-			}
+			a.Packages[i] = deps.CleanEntry(p)
 		}
 		return t.answer(ctx, http.MethodPost, "/api/v1/check", nil, map[string]any{"packages": a.Packages})
 	}

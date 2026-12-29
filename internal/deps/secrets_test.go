@@ -37,3 +37,22 @@ func TestCollectKeepsNoSecret(t *testing.T) {
 		t.Errorf("got %v", up.Installed)
 	}
 }
+
+func TestCleanEntry(t *testing.T) {
+	at := "https://me:" + fakeToken + "@h.dev/a"
+	for in, want := range map[string]string{
+		"react@^19.0.0":                              "react@^19.0.0",
+		"react ^19.0.0, zod":                         "react ^19.0.0, zod",
+		"@acme/ui@npm:ui@1.0.0":                      "@acme/ui@npm:ui@1.0.0",
+		"git+" + at:                                  "git+https://h.dev/a",
+		"lib@" + at + "\nreact@^19":                  "lib@https://h.dev/a\nreact@^19",
+		"lib@" + at + ", x@" + at:                    "lib@https://h.dev/a, x@https://h.dev/a",
+		"lib@https://me:a," + fakeToken + "@h.dev/a": "lib@https://h.dev/a",
+		"lib@github:me:" + fakeToken + "@a/b":        "lib@github:a/b",
+		`{"dependencies":{"lib":"` + at + `"}}`:      `{"dependencies":{"lib":"https://h.dev/a"}}`,
+	} {
+		if got := CleanEntry(in); got != want {
+			t.Errorf("%s: got %s, want %s", in, got, want)
+		}
+	}
+}
