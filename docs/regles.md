@@ -143,11 +143,9 @@ contrôle ne tient ces règles ici : elles se vérifient en relecture.
   le budget de l'organisation (3 000 par mois, pour inlinr-web).
 - La CI (`ci.yml`) tourne sur les PR seulement, en un seul job, jamais sur un
   push vers `main` : `main` n'est vérifié que par la PR. Elle tourne à chaque
-  push sur une PR, brouillon compris (ni filtre sur les brouillons ni
-  `timeout-minutes`). Aucune tâche planifiée dans GitHub Actions.
+  push sur une PR, brouillon compris. Aucune tâche planifiée dans GitHub Actions.
 - Chaque job a un `timeout-minutes`, pour qu'un test bloqué ne brûle pas
-  les 6 heures par défaut : écart au 24/11 : absent de `ci.yml` comme de
-  `release.yml`.
+  les 6 heures par défaut.
 - Un job qui tient un jeton de publication fige ses outils : les actions
   par leur commit, la version de bun ou de Go, les outils de publication par
   le lockfile. Tenu au 24/11 : `release.yml`,
