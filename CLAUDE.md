@@ -76,7 +76,11 @@ inlinr sync-deps [--dir <folder>] [--remote <url>] [--force] [--dry-run]
 
 - `heartbeat` spawns it, detached, when `~/.inlinr/deps-sync.json` says the
   repository is due: at most once a day per remote, one small file read
-  otherwise. `deps_sync = false` under `[behavior]` turns it off.
+  otherwise, and one repository per call. The VS Code extension sends paths
+  relative to the workspace, so it says where each repository of its batch is
+  in `INLINR_REPO_DIRS` (JSON, remote to a folder inside it; a variable, since
+  an unknown flag stops an older CLI). The repository found there must have the
+  beat's remote. `deps_sync = false` under `[behavior]` turns it off.
 - It asks `GET /api/v1/deps/status` first and sends nothing unless the answer
   is `wanted`, and reads the repository only then. A project not followed
   is never read (`--dry-run` reads without asking). Files come from the
@@ -299,7 +303,7 @@ Retry semantics:
 `codex` · `gemini-cli` · `opencode`. Anything else is rejected by server
 validation (the server's list is `src/lib/ai/tools.ts` in inlinr-web).
 `heartbeat.AITools` holds the same list and drops an unknown value before
-sending. The VS Code extension only ever sends the first six; `codex` and
+sending. The VS Code extension only ever sends the first five; `codex` and
 `gemini-cli` come from the Claude Code plugin, which posts its own beats.
 
 ---

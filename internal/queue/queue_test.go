@@ -59,3 +59,42 @@ func TestTakeRespectsLimit(t *testing.T) {
 		t.Fatalf("took %d, want 25", len(b.Beats))
 	}
 }
+
+func TestEnqueueKeepsOneCopyOfABeatHandedOverAgain(t *testing.T) {
+	q, err := Open(filepath.Join(t.TempDir(), "q.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+
+	ctx := context.Background()
+	saves := []heartbeat.Heartbeat{
+		{Entity: "a.ts", Time: 1, IsWrite: true},
+		{Entity: "a.ts", Time: 2, IsWrite: true},
+	}
+	for try := 0; try < 5; try++ {
+		for _, h := range saves {
+			if err := q.Enqueue(ctx, h); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if n, err := q.Count(ctx); err != nil || n != 2 {
+		t.Fatalf("count = %d (%v), want 2", n, err)
+	}
+
+	// Once sent, the same beat may be queued again: the server knows it.
+	b, err := q.Take(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Ack(ctx, b.IDs); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Enqueue(ctx, saves[0]); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := q.Count(ctx); n != 1 {
+		t.Fatalf("count after ack = %d, want 1", n)
+	}
+}

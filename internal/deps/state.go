@@ -2,9 +2,14 @@ package deps
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
+
+	"github.com/inlinrhq/inlinr-cli/internal/gitctx"
 )
 
 // When each repository may be checked again, beside the queue in ~/.inlinr.
@@ -34,6 +39,34 @@ func load(home string) state {
 // Due reports whether `remote` may be checked now.
 func Due(home, remote string, now time.Time) bool {
 	return now.Unix() >= load(home)[remote]
+}
+
+// NextDue returns the first repository of `dirs` (remote → a folder inside
+// it) that may be checked now, as its root and its remote, or "" twice.
+//
+// The repository found on disk must be the one the beat names: a wrong folder
+// would send one project's dependencies under another's name.
+func NextDue(home string, dirs map[string]string, now time.Time) (root, remote string) {
+	schedule := load(home)
+	for _, r := range slices.Sorted(maps.Keys(dirs)) {
+		if now.Unix() < schedule[r] {
+			continue
+		}
+		found := gitctx.Root(dirs[r])
+		if found != "" && sameRemote(gitctx.Resolve(found).Remote, r) {
+			return found, r
+		}
+	}
+	return "", ""
+}
+
+// sameRemote: the same address, give or take case and a trailing `.git` or
+// slash.
+func sameRemote(a, b string) bool {
+	trim := func(s string) string {
+		return strings.TrimSuffix(strings.TrimRight(s, "/"), ".git")
+	}
+	return a != "" && strings.EqualFold(trim(a), trim(b))
 }
 
 // Defer records that `remote` is not to be checked before `until`. Entries
