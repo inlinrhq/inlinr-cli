@@ -148,9 +148,7 @@ func runHeartbeat(args []string) error {
 
 	// After the beats are queued, before the network: the check only reads a
 	// small file, and spawning it here means a failed flush does not skip it.
-	if *projectRemote != "" {
-		maybeSyncDeps(cfg, *entity, *projectRemote)
-	}
+	maybeSyncDeps(cfg, repoDirs(os.Getenv(repoDirsEnv), *entity, *projectRemote))
 
 	return flush(ctx, q, cfg)
 }
@@ -200,6 +198,11 @@ func enqueue(ctx context.Context, q *queue.Queue, h heartbeat.Heartbeat, rateLim
 		return nil
 	}
 	sent := h
+	if sent.Type == "" {
+		// The flag's default, for a beat of the batch: the same beat then
+		// reads the same in the queue whichever way it came.
+		sent.Type = "file"
+	}
 	sent.Hide(cfg.Behavior.HideFileNames, cfg.Behavior.HideBranchNames)
 	if err := q.Enqueue(ctx, sent); err != nil {
 		return fmt.Errorf("enqueue: %w", err)

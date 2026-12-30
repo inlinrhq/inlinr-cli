@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -123,7 +124,7 @@ func runSyncDeps(args []string) error {
 	}
 	if !status.Wanted {
 		_ = deps.Defer(home, remote, now.Add(next))
-		say("dependency tracking is off for this project on inlinr, nothing sent")
+		say("nothing sent: dependency tracking is off for this project on inlinr, or it was already sent today")
 		return nil
 	}
 	// Read only now: a project its owner does not follow is never read.
@@ -154,11 +155,36 @@ func onDefaultBranch(root, branch string) bool {
 	return branch == "main" || branch == "master"
 }
 
+// repoDirsEnv is how the VS Code extension says where the repositories of its
+// batch are: a JSON object, remote to a folder inside it. Its beats carry
+// paths relative to the workspace. A variable rather than a flag: `heartbeat`
+// exits on a flag it does not know, and an older CLI ignores this.
+const repoDirsEnv = "INLINR_REPO_DIRS"
+
+// repoDirs lists the repositories a heartbeat call is about: those of
+// repoDirsEnv, and the one of `entity` when its path is absolute.
+func repoDirs(env, entity, remote string) map[string]string {
+	dirs := map[string]string{}
+	var given map[string]string
+	if json.Unmarshal([]byte(env), &given) == nil {
+		for r, dir := range given {
+			if r = gitctx.WithoutCredentials(r); r != "" && filepath.IsAbs(dir) {
+				dirs[r] = dir
+			}
+		}
+	}
+	if remote != "" && filepath.IsAbs(entity) {
+		dirs[remote] = filepath.Dir(entity)
+	}
+	return dirs
+}
+
 // maybeSyncDeps is called on every heartbeat. It costs one small file read
 // when nothing is due, and otherwise starts `inlinr sync-deps` in the
 // background so the plugin waiting on this process is never held up by it.
-func maybeSyncDeps(cfg config.Config, entity, remote string) {
-	if !cfg.Behavior.DepsSync || !filepath.IsAbs(entity) {
+// One repository a call: the next one due goes with the next heartbeat.
+func maybeSyncDeps(cfg config.Config, dirs map[string]string) {
+	if !cfg.Behavior.DepsSync || len(dirs) == 0 {
 		return
 	}
 	home, err := config.Home()
@@ -166,10 +192,7 @@ func maybeSyncDeps(cfg config.Config, entity, remote string) {
 		return
 	}
 	now := time.Now()
-	if !deps.Due(home, remote, now) {
-		return
-	}
-	root := gitctx.Root(filepath.Dir(entity))
+	root, remote := deps.NextDue(home, dirs, now)
 	if root == "" {
 		return
 	}

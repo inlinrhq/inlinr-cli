@@ -38,6 +38,7 @@ func Open(path string) (*Queue, error) {
 			enqueued INTEGER NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS idx_enqueued ON heartbeats(enqueued);
+		CREATE INDEX IF NOT EXISTS idx_body ON heartbeats(body);
 
 		CREATE TABLE IF NOT EXISTS last_emits (
 			entity TEXT NOT NULL,
@@ -137,15 +138,18 @@ func strOrEmpty(p *string) string {
 
 func (q *Queue) Close() error { return q.db.Close() }
 
-// Enqueue stores a heartbeat for later flush.
+// Enqueue stores a heartbeat for later flush, unless the same one already
+// waits. After a failed send the beats stay here and the VS Code extension
+// hands them over again: each try would add a copy of the whole batch.
 func (q *Queue) Enqueue(ctx context.Context, h heartbeat.Heartbeat) error {
 	body, err := json.Marshal(h)
 	if err != nil {
 		return err
 	}
 	_, err = q.db.ExecContext(ctx,
-		`INSERT INTO heartbeats (body, enqueued) VALUES (?, ?)`,
-		string(body), time.Now().Unix(),
+		`INSERT INTO heartbeats (body, enqueued)
+		 SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM heartbeats WHERE body = ?)`,
+		string(body), time.Now().Unix(), string(body),
 	)
 	return err
 }
