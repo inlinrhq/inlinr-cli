@@ -124,7 +124,7 @@ func runSyncDeps(args []string) error {
 	}
 	if !status.Wanted {
 		_ = deps.Defer(home, remote, now.Add(next))
-		say("dependency tracking is off for this project on inlinr, nothing sent")
+		say("nothing sent: dependency tracking is off for this project on inlinr, or it was already sent today")
 		return nil
 	}
 	// Read only now: a project its owner does not follow is never read.
